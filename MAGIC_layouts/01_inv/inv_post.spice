@@ -1,0 +1,20 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from inv.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt inv vdd gnd a y
+M1000 vdd a y vdd CMOSP w=1.08u l=0.18u
++  ad=0.8748p pd=3.78u as=0.8748p ps=3.78u
+M1001 gnd a y Gnd CMOSN w=0.54u l=0.18u
++  ad=0.4374p pd=2.7u as=0.4374p ps=2.7u
+C0 vdd y 0.06fF
+C1 y gnd 0.03fF
+C2 a y 0.18fF
+C3 vdd a 0.06fF
+C4 gnd Gnd 0.05fF
+C5 y Gnd 0.16fF
+C6 a Gnd 0.29fF
+C7 vdd Gnd 1.21fF
+.ends
+

@@ -1,0 +1,203 @@
+* Post-layout simulation: 16_simd8_top/simd8_top_post.spice (extracted from the MAGIC layout)
+* Part II: SIMD adder, MODE = 1 (two 4-bit), at its post-layout fmax (2.2 ns; 2.0 ns fails)
+* clock period T = 2200 ps, CLK duty 30 %, every output drives the 20L/10L inverter
+* printed: w<k> = output word, b<k>_<out> = each output, tpd_* = delays, iavg = supply current over 10 cycles
+* Pavg = -1.8 * iavg ;  PDP = Pavg * tpd,max ;  EDP = Pavg * tpd^2
+.include TSMC_180nm.txt
+.param SUPPLY=1.8
+.global gnd vdd
+VDD vdd gnd 1.8
+VCLK clk gnd PULSE(0 1.8 1.100000e-09 1e-10 1e-10 5.600000e-10 2.200000e-09)
+Va0 a0 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 9.350000e-09 1.8 9.450000e-09 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.035000e-08 1.8 2.045000e-08 0.0)
+Vb0 b0 gnd PWL(0.000000e+00 0.0 7.150000e-09 0.0 7.250000e-09 1.8 1.595000e-08 1.8 1.605000e-08 0.0 2.035000e-08 0.0 2.045000e-08 1.8 2.255000e-08 1.8 2.265000e-08 0.0)
+Va1 a1 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.035000e-08 1.8 2.045000e-08 0.0)
+Vb1 b1 gnd PWL(0.000000e+00 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 2.035000e-08 0.0 2.045000e-08 1.8 2.255000e-08 1.8 2.265000e-08 0.0)
+Va2 a2 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 9.350000e-09 1.8 9.450000e-09 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.255000e-08 1.8 2.265000e-08 0.0)
+Vb2 b2 gnd PWL(0.000000e+00 0.0 9.350000e-09 0.0 9.450000e-09 1.8 1.595000e-08 1.8 1.605000e-08 0.0)
+Va3 a3 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.475000e-08 1.8 2.485000e-08 0.0)
+Vb3 b3 gnd PWL(0.000000e+00 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 2.255000e-08 0.0 2.265000e-08 1.8 2.475000e-08 1.8 2.485000e-08 0.0)
+Va4 a4 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 7.150000e-09 1.8 7.250000e-09 0.0 9.350000e-09 0.0 9.450000e-09 1.8 1.155000e-08 1.8 1.165000e-08 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.255000e-08 1.8 2.265000e-08 0.0)
+Vb4 b4 gnd PWL(0.000000e+00 0.0 1.155000e-08 0.0 1.165000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0)
+Va5 a5 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 7.150000e-09 1.8 7.250000e-09 0.0 1.155000e-08 0.0 1.165000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.255000e-08 1.8 2.265000e-08 0.0)
+Vb5 b5 gnd PWL(0.000000e+00 0.0 9.350000e-09 0.0 9.450000e-09 1.8 1.155000e-08 1.8 1.165000e-08 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0)
+Va6 a6 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 7.150000e-09 1.8 7.250000e-09 0.0 9.350000e-09 0.0 9.450000e-09 1.8 1.155000e-08 1.8 1.165000e-08 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.035000e-08 1.8 2.045000e-08 0.0)
+Vb6 b6 gnd PWL(0.000000e+00 0.0 1.155000e-08 0.0 1.165000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 2.035000e-08 0.0 2.045000e-08 1.8 2.255000e-08 1.8 2.265000e-08 0.0)
+Va7 a7 gnd PWL(0.000000e+00 0.0 2.750000e-09 0.0 2.850000e-09 1.8 7.150000e-09 1.8 7.250000e-09 0.0 1.155000e-08 0.0 1.165000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.035000e-08 1.8 2.045000e-08 0.0 2.255000e-08 0.0 2.265000e-08 1.8 2.475000e-08 1.8 2.485000e-08 0.0)
+Vb7 b7 gnd PWL(0.000000e+00 0.0 9.350000e-09 0.0 9.450000e-09 1.8 1.155000e-08 1.8 1.165000e-08 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 2.035000e-08 0.0 2.045000e-08 1.8 2.475000e-08 1.8 2.485000e-08 0.0)
+Vcin cin gnd PWL(0.000000e+00 0.0 4.950000e-09 0.0 5.050000e-09 1.8 7.150000e-09 1.8 7.250000e-09 0.0 9.350000e-09 0.0 9.450000e-09 1.8 1.155000e-08 1.8 1.165000e-08 0.0 1.375000e-08 0.0 1.385000e-08 1.8 1.595000e-08 1.8 1.605000e-08 0.0 1.815000e-08 0.0 1.825000e-08 1.8 2.255000e-08 1.8 2.265000e-08 0.0)
+VMODE mode gnd 1.8
+.include ../16_simd8_top/simd8_top_post.spice
+XCHIP gnd vdd clk cin a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 s0 s1 s2 s3 coutl mode s4 s5 s6 s7 cout simd8_top
+
+.subckt LOADINV a
+MLN y a gnd gnd CMOSN W=0.9u L=0.18u AS=0.405p PS=2.7u AD=0.405p PD=2.7u
+MLP y a vdd vdd CMOSP W=1.8u L=0.18u AS=0.81p PS=4.5u AD=0.81p PD=4.5u
+.ends
+XLs0 s0 LOADINV
+XLs1 s1 LOADINV
+XLs2 s2 LOADINV
+XLs3 s3 LOADINV
+XLs4 s4 LOADINV
+XLs5 s5 LOADINV
+XLs6 s6 LOADINV
+XLs7 s7 LOADINV
+XLcoutl coutl LOADINV
+XLcout cout LOADINV
+.tran 2p 2.970000e-08
+.meas tran w0 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=4.400000e-09
+.meas tran b0_s0 find v(s0) at=4.400000e-09
+.meas tran b0_s1 find v(s1) at=4.400000e-09
+.meas tran b0_s2 find v(s2) at=4.400000e-09
+.meas tran b0_s3 find v(s3) at=4.400000e-09
+.meas tran b0_s4 find v(s4) at=4.400000e-09
+.meas tran b0_s5 find v(s5) at=4.400000e-09
+.meas tran b0_s6 find v(s6) at=4.400000e-09
+.meas tran b0_s7 find v(s7) at=4.400000e-09
+.meas tran b0_coutl find v(coutl) at=4.400000e-09
+.meas tran b0_cout find v(cout) at=4.400000e-09
+.meas tran w1 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=6.600000e-09
+.meas tran b1_s0 find v(s0) at=6.600000e-09
+.meas tran b1_s1 find v(s1) at=6.600000e-09
+.meas tran b1_s2 find v(s2) at=6.600000e-09
+.meas tran b1_s3 find v(s3) at=6.600000e-09
+.meas tran b1_s4 find v(s4) at=6.600000e-09
+.meas tran b1_s5 find v(s5) at=6.600000e-09
+.meas tran b1_s6 find v(s6) at=6.600000e-09
+.meas tran b1_s7 find v(s7) at=6.600000e-09
+.meas tran b1_coutl find v(coutl) at=6.600000e-09
+.meas tran b1_cout find v(cout) at=6.600000e-09
+.meas tran w2 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=8.800000e-09
+.meas tran b2_s0 find v(s0) at=8.800000e-09
+.meas tran b2_s1 find v(s1) at=8.800000e-09
+.meas tran b2_s2 find v(s2) at=8.800000e-09
+.meas tran b2_s3 find v(s3) at=8.800000e-09
+.meas tran b2_s4 find v(s4) at=8.800000e-09
+.meas tran b2_s5 find v(s5) at=8.800000e-09
+.meas tran b2_s6 find v(s6) at=8.800000e-09
+.meas tran b2_s7 find v(s7) at=8.800000e-09
+.meas tran b2_coutl find v(coutl) at=8.800000e-09
+.meas tran b2_cout find v(cout) at=8.800000e-09
+.meas tran w3 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=1.100000e-08
+.meas tran b3_s0 find v(s0) at=1.100000e-08
+.meas tran b3_s1 find v(s1) at=1.100000e-08
+.meas tran b3_s2 find v(s2) at=1.100000e-08
+.meas tran b3_s3 find v(s3) at=1.100000e-08
+.meas tran b3_s4 find v(s4) at=1.100000e-08
+.meas tran b3_s5 find v(s5) at=1.100000e-08
+.meas tran b3_s6 find v(s6) at=1.100000e-08
+.meas tran b3_s7 find v(s7) at=1.100000e-08
+.meas tran b3_coutl find v(coutl) at=1.100000e-08
+.meas tran b3_cout find v(cout) at=1.100000e-08
+.meas tran w4 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=1.320000e-08
+.meas tran b4_s0 find v(s0) at=1.320000e-08
+.meas tran b4_s1 find v(s1) at=1.320000e-08
+.meas tran b4_s2 find v(s2) at=1.320000e-08
+.meas tran b4_s3 find v(s3) at=1.320000e-08
+.meas tran b4_s4 find v(s4) at=1.320000e-08
+.meas tran b4_s5 find v(s5) at=1.320000e-08
+.meas tran b4_s6 find v(s6) at=1.320000e-08
+.meas tran b4_s7 find v(s7) at=1.320000e-08
+.meas tran b4_coutl find v(coutl) at=1.320000e-08
+.meas tran b4_cout find v(cout) at=1.320000e-08
+.meas tran w5 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=1.540000e-08
+.meas tran b5_s0 find v(s0) at=1.540000e-08
+.meas tran b5_s1 find v(s1) at=1.540000e-08
+.meas tran b5_s2 find v(s2) at=1.540000e-08
+.meas tran b5_s3 find v(s3) at=1.540000e-08
+.meas tran b5_s4 find v(s4) at=1.540000e-08
+.meas tran b5_s5 find v(s5) at=1.540000e-08
+.meas tran b5_s6 find v(s6) at=1.540000e-08
+.meas tran b5_s7 find v(s7) at=1.540000e-08
+.meas tran b5_coutl find v(coutl) at=1.540000e-08
+.meas tran b5_cout find v(cout) at=1.540000e-08
+.meas tran w6 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=1.760000e-08
+.meas tran b6_s0 find v(s0) at=1.760000e-08
+.meas tran b6_s1 find v(s1) at=1.760000e-08
+.meas tran b6_s2 find v(s2) at=1.760000e-08
+.meas tran b6_s3 find v(s3) at=1.760000e-08
+.meas tran b6_s4 find v(s4) at=1.760000e-08
+.meas tran b6_s5 find v(s5) at=1.760000e-08
+.meas tran b6_s6 find v(s6) at=1.760000e-08
+.meas tran b6_s7 find v(s7) at=1.760000e-08
+.meas tran b6_coutl find v(coutl) at=1.760000e-08
+.meas tran b6_cout find v(cout) at=1.760000e-08
+.meas tran w7 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=1.980000e-08
+.meas tran b7_s0 find v(s0) at=1.980000e-08
+.meas tran b7_s1 find v(s1) at=1.980000e-08
+.meas tran b7_s2 find v(s2) at=1.980000e-08
+.meas tran b7_s3 find v(s3) at=1.980000e-08
+.meas tran b7_s4 find v(s4) at=1.980000e-08
+.meas tran b7_s5 find v(s5) at=1.980000e-08
+.meas tran b7_s6 find v(s6) at=1.980000e-08
+.meas tran b7_s7 find v(s7) at=1.980000e-08
+.meas tran b7_coutl find v(coutl) at=1.980000e-08
+.meas tran b7_cout find v(cout) at=1.980000e-08
+.meas tran w8 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=2.200000e-08
+.meas tran b8_s0 find v(s0) at=2.200000e-08
+.meas tran b8_s1 find v(s1) at=2.200000e-08
+.meas tran b8_s2 find v(s2) at=2.200000e-08
+.meas tran b8_s3 find v(s3) at=2.200000e-08
+.meas tran b8_s4 find v(s4) at=2.200000e-08
+.meas tran b8_s5 find v(s5) at=2.200000e-08
+.meas tran b8_s6 find v(s6) at=2.200000e-08
+.meas tran b8_s7 find v(s7) at=2.200000e-08
+.meas tran b8_coutl find v(coutl) at=2.200000e-08
+.meas tran b8_cout find v(cout) at=2.200000e-08
+.meas tran w9 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=2.420000e-08
+.meas tran b9_s0 find v(s0) at=2.420000e-08
+.meas tran b9_s1 find v(s1) at=2.420000e-08
+.meas tran b9_s2 find v(s2) at=2.420000e-08
+.meas tran b9_s3 find v(s3) at=2.420000e-08
+.meas tran b9_s4 find v(s4) at=2.420000e-08
+.meas tran b9_s5 find v(s5) at=2.420000e-08
+.meas tran b9_s6 find v(s6) at=2.420000e-08
+.meas tran b9_s7 find v(s7) at=2.420000e-08
+.meas tran b9_coutl find v(coutl) at=2.420000e-08
+.meas tran b9_cout find v(cout) at=2.420000e-08
+.meas tran w10 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=2.640000e-08
+.meas tran b10_s0 find v(s0) at=2.640000e-08
+.meas tran b10_s1 find v(s1) at=2.640000e-08
+.meas tran b10_s2 find v(s2) at=2.640000e-08
+.meas tran b10_s3 find v(s3) at=2.640000e-08
+.meas tran b10_s4 find v(s4) at=2.640000e-08
+.meas tran b10_s5 find v(s5) at=2.640000e-08
+.meas tran b10_s6 find v(s6) at=2.640000e-08
+.meas tran b10_s7 find v(s7) at=2.640000e-08
+.meas tran b10_coutl find v(coutl) at=2.640000e-08
+.meas tran b10_cout find v(cout) at=2.640000e-08
+.meas tran w11 find par('(1*v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8') at=2.860000e-08
+.meas tran b11_s0 find v(s0) at=2.860000e-08
+.meas tran b11_s1 find v(s1) at=2.860000e-08
+.meas tran b11_s2 find v(s2) at=2.860000e-08
+.meas tran b11_s3 find v(s3) at=2.860000e-08
+.meas tran b11_s4 find v(s4) at=2.860000e-08
+.meas tran b11_s5 find v(s5) at=2.860000e-08
+.meas tran b11_s6 find v(s6) at=2.860000e-08
+.meas tran b11_s7 find v(s7) at=2.860000e-08
+.meas tran b11_coutl find v(coutl) at=2.860000e-08
+.meas tran b11_cout find v(cout) at=2.860000e-08
+.meas tran tpd_s0 trig v(xchip.cinq) val=0.9 rise=1 td=5.280000e-09 targ v(xchip.sr0) val=0.9 fall=1 td=5.280000e-09
+.meas tran tpd_sr3 trig v(xchip.clkd) val=0.9 rise=1 td=6.050000e-09 targ v(xchip.sr3) val=0.9 fall=1 td=6.050000e-09
+.meas tran tfs_sr3 trig v(clk) val=0.9 fall=1 td=6.050000e-09 targ v(xchip.sr3) val=0.9 fall=1 td=6.050000e-09
+.meas tran tpd_sr3h trig v(xchip.clkd) val=0.9 rise=1 td=6.050000e-09 targ v(xchip.sr3h) val=0.9 fall=1 td=6.050000e-09
+.meas tran tfs_sr3h trig v(clk) val=0.9 fall=1 td=6.050000e-09 targ v(xchip.sr3h) val=0.9 fall=1 td=6.050000e-09
+.meas tran tpd_c4l trig v(xchip.clkd) val=0.9 rise=1 td=6.050000e-09 targ v(xchip.c4l) val=0.9 rise=1 td=6.050000e-09
+.meas tran tfs_c4l trig v(clk) val=0.9 fall=1 td=6.050000e-09 targ v(xchip.c4l) val=0.9 rise=1 td=6.050000e-09
+.meas tran tpd_c8 trig v(xchip.clkd) val=0.9 rise=1 td=6.050000e-09 targ v(xchip.c8) val=0.9 rise=1 td=6.050000e-09
+.meas tran tfs_c8 trig v(clk) val=0.9 fall=1 td=6.050000e-09 targ v(xchip.c8) val=0.9 rise=1 td=6.050000e-09
+.meas tran teval trig v(clk) val=0.9 fall=1 td=6.050000e-09 targ v(xchip.clkd) val=0.9 rise=1 td=6.050000e-09
+.meas tran iavg avg i(VDD) from=3.300000e-09 to=2.530000e-08
+.options method=gear
+.control
+set hcopypscolor = 1
+set color0=white
+set color1=black
+run
+set curplottitle="Shanmukh-2025112013-PartII-PostLayout-MODE1-sum-outputs"
+plot v(s0) v(s1)+2 v(s2)+4 v(s3)+6 v(s4)+8 v(s5)+10 v(s6)+12 v(s7)+14
+set curplottitle="Shanmukh-2025112013-PartII-PostLayout-MODE1-carries"
+plot v(coutl) v(cout)+2 v(xchip.c4l)+4 v(xchip.c8)+6
+set curplottitle="Shanmukh-2025112013-PartII-PostLayout-MODE1-worst-case-delay"
+plot v(clk) v(xchip.cinq)+2 v(xchip.clkd)+4 v(xchip.sr3)+6 v(xchip.sr3h)+8 v(xchip.c8)+10 xlimit 5n 8.5n
+.endc
+.end

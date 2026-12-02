@@ -1,0 +1,72 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from dom3.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt dom3 vdd gnd clkd c g2 p2 g1 p1 g0 p0 c0
+M1000 a_57_9# g0 a_n2_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=1.3608p pd=4.68u as=4.4712p ps=15.3u
+M1001 c a_9_9# gnd Gnd CMOSN w=0.72u l=0.18u
++  ad=0.5832p pd=3.06u as=2.0736p ps=6.84u
+M1002 a_137_9# p0 a_121_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=1.3608p pd=4.68u as=1.3608p ps=4.68u
+M1003 a_9_9# clkd vdd vdd CMOSP w=1.8u l=0.18u
++  ad=1.5795p pd=6.12u as=2.7459p ps=10.62u
+M1004 vdd c a_9_9# vdd CMOSP w=0.27u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1005 a_9_9# p2 a_73_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=2.7216p pd=9.36u as=1.3608p ps=4.68u
+M1006 a_9_9# g2 a_n2_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1007 c a_9_9# vdd vdd CMOSP w=1.44u l=0.18u
++  ad=1.1664p pd=4.5u as=0p ps=0u
+M1008 a_n2_9# g1 a_25_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=0p pd=0u as=1.3608p ps=4.68u
+M1009 a_73_9# p1 a_57_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1010 a_25_9# p2 a_9_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1011 gnd clkd a_n2_9# Gnd CMOSN w=2.16u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1012 a_121_9# p1 a_105_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=0p pd=0u as=1.3608p ps=4.68u
+M1013 a_n2_9# c0 a_137_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1014 a_105_9# p2 a_9_9# Gnd CMOSN w=1.08u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+C0 c gnd 0.03fF
+C1 g2 a_9_9# 0.13fF
+C2 vdd a_9_9# 0.13fF
+C3 a_n2_9# c0 0.14fF
+C4 a_n2_9# gnd 0.08fF
+C5 a_9_9# gnd 0.05fF
+C6 a_n2_9# p1 0.01fF
+C7 a_9_9# p1 0.10fF
+C8 p2 p1 0.23fF
+C9 a_n2_9# g1 0.01fF
+C10 clkd c 0.39fF
+C11 a_n2_9# p0 0.01fF
+C12 clkd a_9_9# 0.77fF
+C13 c a_9_9# 0.25fF
+C14 a_n2_9# a_9_9# 0.19fF
+C15 clkd vdd 0.06fF
+C16 p2 a_n2_9# 0.02fF
+C17 vdd c 0.12fF
+C18 p2 a_9_9# 0.68fF
+C19 a_n2_9# g0 0.11fF
+C20 g2 a_n2_9# 0.01fF
+C21 a_n2_9# Gnd 0.79fF
+C22 a_9_9# Gnd 0.20fF
+C23 gnd Gnd 0.18fF
+C24 c0 Gnd 0.29fF
+C25 p0 Gnd 0.55fF
+C26 g0 Gnd 0.39fF
+C27 g1 Gnd 0.45fF
+C28 p1 Gnd 1.52fF
+C29 g2 Gnd 0.50fF
+C30 p2 Gnd 0.68fF
+C31 c Gnd 0.62fF
+C32 clkd Gnd 0.81fF
+C33 vdd Gnd 8.74fF
+.ends
+

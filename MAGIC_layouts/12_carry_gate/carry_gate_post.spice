@@ -1,0 +1,44 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from carry_gate.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt carry_gate vdd gnd coutl mode cinu
+M1000 cinu a_33_77# vdd vdd CMOSP w=1.08u l=0.18u
++  ad=0.8748p pd=3.78u as=2.7216p ps=9.36u
+M1001 vdd a_n2_9# a_33_77# vdd CMOSP w=1.08u l=0.18u
++  ad=0p pd=0u as=1.3608p ps=4.68u
+M1002 a_33_77# coutl vdd vdd CMOSP w=1.08u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1003 gnd a_33_77# cinu Gnd CMOSN w=0.54u l=0.18u
++  ad=1.2636p pd=6.66u as=0.4374p ps=2.7u
+M1004 vdd mode a_n2_9# vdd CMOSP w=1.08u l=0.18u
++  ad=0p pd=0u as=0.8748p ps=3.78u
+M1005 gnd mode a_n2_9# Gnd CMOSN w=0.54u l=0.18u
++  ad=0p pd=0u as=0.4374p ps=2.7u
+M1006 a_33_77# coutl a_25_9# Gnd CMOSN w=0.72u l=0.18u
++  ad=0.5832p pd=3.06u as=0.9072p ps=3.96u
+M1007 a_25_9# a_n2_9# gnd Gnd CMOSN w=0.72u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+C0 coutl a_n2_9# 0.08fF
+C1 gnd cinu 0.03fF
+C2 a_n2_9# vdd 0.15fF
+C3 gnd a_33_77# 0.03fF
+C4 a_n2_9# mode 0.16fF
+C5 coutl vdd 0.06fF
+C6 a_n2_9# a_33_77# 0.30fF
+C7 cinu vdd 0.06fF
+C8 coutl a_33_77# 0.13fF
+C9 vdd mode 0.06fF
+C10 cinu a_33_77# 0.44fF
+C11 vdd a_33_77# 0.12fF
+C12 gnd a_n2_9# 0.03fF
+C13 a_33_77# Gnd 0.90fF
+C14 a_n2_9# Gnd 0.12fF
+C15 gnd Gnd 0.21fF
+C16 cinu Gnd 0.44fF
+C17 coutl Gnd 0.43fF
+C18 mode Gnd 0.57fF
+C19 vdd Gnd 3.06fF
+.ends
+

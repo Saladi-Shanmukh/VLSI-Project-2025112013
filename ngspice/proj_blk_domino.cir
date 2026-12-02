@@ -1,0 +1,201 @@
+.include TSMC_180nm.txt
+
+.param SUPPLY=1.8
+.param LAMBDA=0.09u
+.param LCH={2*LAMBDA}
+
+.global gnd vdd
+
+* ---------------- sizing  -----------------
+* NOTE: equal L does not mean equal W -> sweep these to tune delay / full swing
+.param KN_INV=6     KP_INV=12       $ generic inverter
+.param KN_NAND=8    KP_NAND=12      $ NAND2 (2 series NMOS)
+* ---- TSPC DFF sizing (identical block in every netlist; W = k*LAMBDA) ----
+* FINAL sizing, chosen from the measured TSPC sizing sweep: lowest clock-to-Q, smallest
+* glitch, Tclk(DFF->DFF) within 3 ps of the fastest option with ~9 % less transistor width.
+*   measured: tcq,wc 127.7 ps | tsu D-rise 6.6 ps | tsu D-fall 66.0 ps | Q glitch 0.024 V
+.param KP_S1=16  KN_S1=8        $ stage 1 : 2 series PMOS (CLK, D) + NMOS (D)
+.param KP_S2=8   KN_S2=16       $ stage 2 : precharge PMOS (CLK) + 2 series NMOS (X, CLK)
+.param KP_S3=12  KN_S3=6        $ stage 3 : PMOS (Y) + 2 series NMOS (CLK, Y)
+.param KN_DFF=8  KP_DFF=16      $ output inverter QB -> Q (drives the fan-out / load)
+.param KN_PASS=12                   $ CPL NMOS pass devices (must beat restorer)
+.param KP_RES=4                     $ CPL PMOS level restorers (weak)
+.param KN_CPLI=6    KP_CPLI=12      $ CPL input inverters Abar / Bbar
+.param KN_SUM=10    KP_SUM=20       $ static sum XOR (2 series devices)
+.param KN_SUMI=6    KP_SUMI=12      $ sum XOR input inverters
+.param KP_PRE=20                    $ domino precharge PMOS
+.param KP_KEEP=3                    $ domino keeper (weak)
+.param KN_OINV=8    KP_OINV=16      $ domino output inverter
+.param KB1=8   KF1=16               $ C1 branch / footer
+.param KB2=10  KF2=20               $ C2
+.param KB3=12  KF3=24               $ C3
+.param KB4=14  KF4=28               $ C4
+.param KN_CK1=48  KP_CK1=96         $ CLKbar driver (TSPC DFFs use CLK only -> feeds the CLK_DYN chain)
+.param KN_CK2=24  KP_CK2=12         $ delay inverter (weak -> more delay)
+.param KN_CK3=20  KP_CK3=40         $ CLK_DYN driver (precharge PMOS + footers)
+.param WLOAD_N={10*LAMBDA}  WLOAD_P={20*LAMBDA}   $ fixed output load inverter 20L/10L
+
+* ---------------- transistors -------------------------------------
+.subckt NM d g s w=0.9u
+M1 d g s gnd CMOSN W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends NM
+
+.subckt PM d g s w=1.8u
+M1 d g s vdd CMOSP W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends PM
+
+.subckt INV a y kn=6 kp=12
+XN y a gnd NM w={kn*LAMBDA}
+XP y a vdd PM w={kp*LAMBDA}
+.ends INV
+
+* ----------------  output load inverter  -------
+.subckt LOADINV a
+XLN y a gnd NM w={WLOAD_N}
+XLP y a vdd PM w={WLOAD_P}
+.ends LOADINV
+* Domino carry C1: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM1 clkd c g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC111 x g0 ft NM w={KB1*LAMBDA}
+XMC121 x p0 n2_1 NM w={KB1*LAMBDA}
+XMC122 n2_1 c0 ft NM w={KB1*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF1*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM1
+
+* Domino carry C2: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM2 clkd c g1 p1 g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC211 x g1 ft NM w={KB2*LAMBDA}
+XMC221 x p1 n2_1 NM w={KB2*LAMBDA}
+XMC222 n2_1 g0 ft NM w={KB2*LAMBDA}
+XMC231 x p1 n3_1 NM w={KB2*LAMBDA}
+XMC232 n3_1 p0 n3_2 NM w={KB2*LAMBDA}
+XMC233 n3_2 c0 ft NM w={KB2*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF2*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM2
+
+* Domino carry C3: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM3 clkd c g2 p2 g1 p1 g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC311 x g2 ft NM w={KB3*LAMBDA}
+XMC321 x p2 n2_1 NM w={KB3*LAMBDA}
+XMC322 n2_1 g1 ft NM w={KB3*LAMBDA}
+XMC331 x p2 n3_1 NM w={KB3*LAMBDA}
+XMC332 n3_1 p1 n3_2 NM w={KB3*LAMBDA}
+XMC333 n3_2 g0 ft NM w={KB3*LAMBDA}
+XMC341 x p2 n4_1 NM w={KB3*LAMBDA}
+XMC342 n4_1 p1 n4_2 NM w={KB3*LAMBDA}
+XMC343 n4_2 p0 n4_3 NM w={KB3*LAMBDA}
+XMC344 n4_3 c0 ft NM w={KB3*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF3*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM3
+
+* Domino carry C4: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM4 clkd c g3 p3 g2 p2 g1 p1 g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC411 x g3 ft NM w={KB4*LAMBDA}
+XMC421 x p3 n2_1 NM w={KB4*LAMBDA}
+XMC422 n2_1 g2 ft NM w={KB4*LAMBDA}
+XMC431 x p3 n3_1 NM w={KB4*LAMBDA}
+XMC432 n3_1 p2 n3_2 NM w={KB4*LAMBDA}
+XMC433 n3_2 g1 ft NM w={KB4*LAMBDA}
+XMC441 x p3 n4_1 NM w={KB4*LAMBDA}
+XMC442 n4_1 p2 n4_2 NM w={KB4*LAMBDA}
+XMC443 n4_2 p1 n4_3 NM w={KB4*LAMBDA}
+XMC444 n4_3 g0 ft NM w={KB4*LAMBDA}
+XMC451 x p3 n5_1 NM w={KB4*LAMBDA}
+XMC452 n5_1 p2 n5_2 NM w={KB4*LAMBDA}
+XMC453 n5_2 p1 n5_3 NM w={KB4*LAMBDA}
+XMC454 n5_3 p0 n5_4 NM w={KB4*LAMBDA}
+XMC455 n5_4 c0 ft NM w={KB4*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF4*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM4
+
+
+.param T=4n            $ clock period; evaluate = second half of each period
+.param TR=50p
+VDD vdd gnd 'SUPPLY'
+VCLKD clkd gnd PULSE(0 'SUPPLY' '0.5*T' 'TR' 'TR' '0.5*T-TR' 'T')
+* vector k (A B Cin -> p g c0) is applied at (k+0.25)T, evaluated in the same period
+* k : A    B    Cin -> C1 C2 C3 C4   (word C1+2*C2+4*C3+8*C4)
+*    0 : 0000 0000  0   ->  0  0  0  0   = 0
+*    1 : 1111 0000  0   ->  0  0  0  0   = 0
+*    2 : 1111 0000  1   ->  1  1  1  1   = 15
+*    3 : 0101 0011  0   ->  1  1  1  0   = 7
+*    4 : 1001 0111  1   ->  1  1  1  1   = 15
+*    5 : 1111 1111  1   ->  1  1  1  1   = 15
+*    6 : 1010 0101  1   ->  1  1  1  1   = 15
+*    7 : 1000 1000  0   ->  0  0  0  1   = 8
+*    8 : 0001 0000  1   ->  1  0  0  0   = 1
+*    9 : 0011 0001  0   ->  1  1  0  0   = 3
+*   10 : 0000 0000  0   ->  0  0  0  0   = 0
+VP0 p0 gnd PWL({0} {0*SUPPLY} {(1+0.25)*T} {0*SUPPLY} {(1+0.25)*T+TR} {1*SUPPLY} {(3+0.25)*T} {1*SUPPLY} {(3+0.25)*T+TR} {0*SUPPLY} {(6+0.25)*T} {0*SUPPLY} {(6+0.25)*T+TR} {1*SUPPLY} {(7+0.25)*T} {1*SUPPLY} {(7+0.25)*T+TR} {0*SUPPLY} {(8+0.25)*T} {0*SUPPLY} {(8+0.25)*T+TR} {1*SUPPLY} {(9+0.25)*T} {1*SUPPLY} {(9+0.25)*T+TR} {0*SUPPLY})
+VG0 g0 gnd PWL({0} {0*SUPPLY} {(3+0.25)*T} {0*SUPPLY} {(3+0.25)*T+TR} {1*SUPPLY} {(6+0.25)*T} {1*SUPPLY} {(6+0.25)*T+TR} {0*SUPPLY} {(9+0.25)*T} {0*SUPPLY} {(9+0.25)*T+TR} {1*SUPPLY} {(10+0.25)*T} {1*SUPPLY} {(10+0.25)*T+TR} {0*SUPPLY})
+VP1 p1 gnd PWL({0} {0*SUPPLY} {(1+0.25)*T} {0*SUPPLY} {(1+0.25)*T+TR} {1*SUPPLY} {(5+0.25)*T} {1*SUPPLY} {(5+0.25)*T+TR} {0*SUPPLY} {(6+0.25)*T} {0*SUPPLY} {(6+0.25)*T+TR} {1*SUPPLY} {(7+0.25)*T} {1*SUPPLY} {(7+0.25)*T+TR} {0*SUPPLY} {(9+0.25)*T} {0*SUPPLY} {(9+0.25)*T+TR} {1*SUPPLY} {(10+0.25)*T} {1*SUPPLY} {(10+0.25)*T+TR} {0*SUPPLY})
+VG1 g1 gnd PWL({0} {0*SUPPLY} {(5+0.25)*T} {0*SUPPLY} {(5+0.25)*T+TR} {1*SUPPLY} {(6+0.25)*T} {1*SUPPLY} {(6+0.25)*T+TR} {0*SUPPLY})
+VP2 p2 gnd PWL({0} {0*SUPPLY} {(1+0.25)*T} {0*SUPPLY} {(1+0.25)*T+TR} {1*SUPPLY} {(5+0.25)*T} {1*SUPPLY} {(5+0.25)*T+TR} {0*SUPPLY} {(6+0.25)*T} {0*SUPPLY} {(6+0.25)*T+TR} {1*SUPPLY} {(7+0.25)*T} {1*SUPPLY} {(7+0.25)*T+TR} {0*SUPPLY})
+VG2 g2 gnd PWL({0} {0*SUPPLY} {(5+0.25)*T} {0*SUPPLY} {(5+0.25)*T+TR} {1*SUPPLY} {(6+0.25)*T} {1*SUPPLY} {(6+0.25)*T+TR} {0*SUPPLY})
+VP3 p3 gnd PWL({0} {0*SUPPLY} {(1+0.25)*T} {0*SUPPLY} {(1+0.25)*T+TR} {1*SUPPLY} {(3+0.25)*T} {1*SUPPLY} {(3+0.25)*T+TR} {0*SUPPLY} {(4+0.25)*T} {0*SUPPLY} {(4+0.25)*T+TR} {1*SUPPLY} {(5+0.25)*T} {1*SUPPLY} {(5+0.25)*T+TR} {0*SUPPLY} {(6+0.25)*T} {0*SUPPLY} {(6+0.25)*T+TR} {1*SUPPLY} {(7+0.25)*T} {1*SUPPLY} {(7+0.25)*T+TR} {0*SUPPLY})
+VG3 g3 gnd PWL({0} {0*SUPPLY} {(5+0.25)*T} {0*SUPPLY} {(5+0.25)*T+TR} {1*SUPPLY} {(6+0.25)*T} {1*SUPPLY} {(6+0.25)*T+TR} {0*SUPPLY} {(7+0.25)*T} {0*SUPPLY} {(7+0.25)*T+TR} {1*SUPPLY} {(8+0.25)*T} {1*SUPPLY} {(8+0.25)*T+TR} {0*SUPPLY})
+VC0 c0 gnd PWL({0} {0*SUPPLY} {(2+0.25)*T} {0*SUPPLY} {(2+0.25)*T+TR} {1*SUPPLY} {(3+0.25)*T} {1*SUPPLY} {(3+0.25)*T+TR} {0*SUPPLY} {(4+0.25)*T} {0*SUPPLY} {(4+0.25)*T+TR} {1*SUPPLY} {(7+0.25)*T} {1*SUPPLY} {(7+0.25)*T+TR} {0*SUPPLY} {(8+0.25)*T} {0*SUPPLY} {(8+0.25)*T+TR} {1*SUPPLY} {(9+0.25)*T} {1*SUPPLY} {(9+0.25)*T+TR} {0*SUPPLY})
+XC1 clkd c1 g0 p0 c0 DOM1
+XC2 clkd c2 g1 p1 g0 p0 c0 DOM2
+XC3 clkd c3 g2 p2 g1 p1 g0 p0 c0 DOM3
+XC4 clkd c4 g3 p3 g2 p2 g1 p1 g0 p0 c0 DOM4
+XL1 c1 LOADINV
+XL2 c2 LOADINV
+XL3 c3 LOADINV
+XL4 c4 LOADINV
+.tran 5p '11.5*T'
+.meas tran cw_0 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(0+0.95)*T'     $ expect 0
+.meas tran cw_1 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(1+0.95)*T'     $ expect 0
+.meas tran cw_2 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(2+0.95)*T'     $ expect 15
+.meas tran cw_3 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(3+0.95)*T'     $ expect 7
+.meas tran cw_4 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(4+0.95)*T'     $ expect 15
+.meas tran cw_5 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(5+0.95)*T'     $ expect 15
+.meas tran cw_6 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(6+0.95)*T'     $ expect 15
+.meas tran cw_7 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(7+0.95)*T'     $ expect 8
+.meas tran cw_8 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(8+0.95)*T'     $ expect 1
+.meas tran cw_9 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(9+0.95)*T'     $ expect 3
+.meas tran cw_10 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(10+0.95)*T'     $ expect 0
+* precharge check: all carries must be 0 (word = 0) at the end of every precharge phase
+.meas tran pre_0 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(0+0.45)*T'     $ expect 0
+.meas tran pre_1 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(1+0.45)*T'     $ expect 0
+.meas tran pre_2 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(2+0.45)*T'     $ expect 0
+.meas tran pre_3 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(3+0.45)*T'     $ expect 0
+.meas tran pre_4 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(4+0.45)*T'     $ expect 0
+.meas tran pre_5 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(5+0.45)*T'     $ expect 0
+.meas tran pre_6 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(6+0.45)*T'     $ expect 0
+.meas tran pre_7 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(7+0.45)*T'     $ expect 0
+.meas tran pre_8 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(8+0.45)*T'     $ expect 0
+.meas tran pre_9 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(9+0.45)*T'     $ expect 0
+.meas tran pre_10 find par('(v(c1)+2*v(c2)+4*v(c3)+8*v(c4))/SUPPLY') at='(10+0.45)*T'     $ expect 0
+* worst case (k=2: all-propagate, Cin 0->1): evaluate delay from CLKD rising to each carry
+.meas tran tplh_c1 trig v(clkd) val='SUPPLY/2' rise=1 td='2.4*T' targ v(c1) val='SUPPLY/2' rise=1 td='2.4*T'
+.meas tran tplh_c2 trig v(clkd) val='SUPPLY/2' rise=1 td='2.4*T' targ v(c2) val='SUPPLY/2' rise=1 td='2.4*T'
+.meas tran tplh_c3 trig v(clkd) val='SUPPLY/2' rise=1 td='2.4*T' targ v(c3) val='SUPPLY/2' rise=1 td='2.4*T'
+.meas tran tplh_c4 trig v(clkd) val='SUPPLY/2' rise=1 td='2.4*T' targ v(c4) val='SUPPLY/2' rise=1 td='2.4*T'
+* precharge delay (CLKD falling -> carry falling); must stay longer than the output-DFF hold time
+.meas tran tphl_c4 trig v(clkd) val='SUPPLY/2' fall=1 td='2.9*T' targ v(c4) val='SUPPLY/2' fall=1 td='2.9*T'
+.meas tran iavg avg i(VDD) from=0 to='11*T'
+.meas tran pavg param='-iavg*SUPPLY'
+.control
+set hcopypscolor = 1
+set color0=white
+set color1=black
+run
+set curplottitle="Shanmukh-2025112013-Q3-PartI-domino-carries"
+plot v(clkd) v(c1)+2 v(c2)+4 v(c3)+6 v(c4)+8
+set curplottitle="Shanmukh-2025112013-Q3-PartI-domino-C4-dynamic-node"
+plot v(clkd) v(xc4.x)+2 v(c4)+4
+.endc
+.end

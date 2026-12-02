@@ -1,0 +1,297 @@
+.include TSMC_180nm.txt
+.param SUPPLY=1.8
+.param LAMBDA=0.09u
+.param LCH={2*LAMBDA}
+.global gnd vdd
+.param KN_INV=6 KP_INV=12
+* ---- TSPC DFF sizing (identical block in every netlist; W = k*LAMBDA) ----
+* tuned for LOW SETUP TIME: wide stage-1 PMOS stack (D -> X fast), strong stage-2
+* NMOS stack (Y discharges before stage 3 can glitch QB). Sweep: proj_dff_char_ngspice.cir sec. 5
+.param KP_S1=16  KN_S1=8        $ stage 1 : 2 series PMOS (CLK, D) + NMOS (D)
+.param KP_S2=8   KN_S2=16       $ stage 2 : precharge PMOS (CLK) + 2 series NMOS (X, CLK)
+.param KP_S3=12  KN_S3=6        $ stage 3 : PMOS (Y) + 2 series NMOS (CLK, Y)
+.param KN_DFF=8  KP_DFF=16      $ output inverter QB -> Q (drives the fan-out / load)
+.param WLOAD_N={10*LAMBDA} WLOAD_P={20*LAMBDA}
+
+* ---- cell subckts (same as the CLA netlists) ----
+.subckt NM d g s w=0.9u
+M1 d g s gnd CMOSN W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends NM
+
+.subckt PM d g s w=1.8u
+M1 d g s vdd CMOSP W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends PM
+
+.subckt INV a y kn=6 kp=12
+XN y a gnd NM w={kn*LAMBDA}
+XP y a vdd PM w={kp*LAMBDA}
+.ends INV
+
+* ---------------- TSPC positive-edge Dff -----
+* 11 MOSFETs, clocked by CLK ONLY (no CLKbar):
+*  stage 1 (p-latch)   MP1(CLK) - MP2(D) - MN1(D)     : transparent while CLK=0, X = NOT D
+*  stage 2 (precharge) MP3(CLK) / MN2(X) - MN3(CLK)  : CLK=0 -> Y precharged to 1
+*                                                       CLK rises -> Y = NOT X = D, then held
+*                                                       (X can only fall while CLK=1 -> Y keeps)
+*  stage 3 (n-latch)   MP4(Y) / MN4(CLK) - MN5(Y)    : CLK=1 -> QB = NOT Y ; CLK=0 -> QB held
+*  output inverter     MP6 / MN6                      : Q = NOT QB (static, buffered output)
+* t_setup ~ stage-1 delay (D -> X before CLK rises) ; t_hold ~ stage-2 discharge of Y.
+.subckt DFF d q clk
+XMP1 n1 clk vdd PM w={KP_S1*LAMBDA}
+XMP2 x  d   n1  PM w={KP_S1*LAMBDA}
+XMN1 x  d   gnd NM w={KN_S1*LAMBDA}
+XMP3 y  clk vdd PM w={KP_S2*LAMBDA}
+XMN2 y  x   n2  NM w={KN_S2*LAMBDA}
+XMN3 n2 clk gnd NM w={KN_S2*LAMBDA}
+XMP4 qb y   vdd PM w={KP_S3*LAMBDA}
+XMN4 qb clk n3  NM w={KN_S3*LAMBDA}
+XMN5 n3 y   gnd NM w={KN_S3*LAMBDA}
+XOUT qb q INV kn={KN_DFF} kp={KP_DFF}
+.ends DFF
+
+* ---------------- fixed output load inverter  -------
+.subckt LOADINV a
+XLN y a gnd NM w={WLOAD_N}
+XLP y a vdd PM w={WLOAD_P}
+.ends LOADINV
+
+* ---- test bench -------------------------------------------------------------
+* CLK : dummy rising edge at 1n (loads OLD value V0 into Q), falls at 2.5n,
+*       TEST rising edge at 5n (50 % point at 5n+TR/2), falls at 9.8n.
+* D   : V0 -> V1 with its 50 % point TD before the test-edge 50 % point,
+*       V1 -> V0 with its 50 % point TH after  the test-edge 50 % point.
+*       Setup runs : TH = 20n (second D edge outside the 10 ns window).
+*       Hold  runs : TD = 1n.
+*   Q is expected to go V0 -> V1 at the test edge in every run.
+.param TR=100p
+.param TD=1n
+.param TH=20n
+.param V0=0
+.param V1=1.8
+VDD vdd gnd 'SUPPLY'
+VCLK clk gnd PWL(0 0 1n 0 {1n+TR} 'SUPPLY' 2.5n 'SUPPLY' {2.5n+TR} 0 5n 0 {5n+TR} 'SUPPLY' 9.8n 'SUPPLY' {9.8n+TR} 0)
+VD d gnd PWL(0 {V0} {5n-TD} {V0} {5n-TD+TR} {V1} {5n+TH} {V1} {5n+TH+TR} {V0} 40n {V0})
+XDUT d q clk DFF
+XL q LOADINV
+
+* 1 ps maximum time step for ps-accurate delay measurements
+.tran 1p 10n 0 1p
+
+.control
+set hcopypscolor = 1
+set color0=white
+set color1=black
+set noaskquit
+
+* push-out criterion (10 %) and search window for the bisections
+let alpha  = 0.10
+let nbis   = 10
+
+* ============ 1) NOMINAL CLOCK-TO-Q (TD = 1n, TH = 20n) ======================
+* tcq_LH : D 0->1, Q rises
+alterparam TD=1n
+alterparam TH=20n
+alterparam V0=0
+alterparam V1=1.8
+reset
+run
+meas tran tcq_lh trig v(clk) val=0.9 rise=1 td=4n targ v(q) val=0.9 rise=1 td=4n
+meas tran tr_q   trig v(q) val=0.18 rise=1 td=4n targ v(q) val=1.62 rise=1 td=4n
+set curplottitle="Shanmukh-2025112013-Q4-PartI-DFF-clock-to-Q-rise"
+plot v(clk) v(d)+2 v(q)+4 xlimit 4n 8n
+set s_tcqlh = $&tcq_lh
+set s_trq   = $&tr_q
+
+* tcq_HL : D 1->0, Q falls
+alterparam V0=1.8
+alterparam V1=0
+reset
+run
+meas tran tcq_hl trig v(clk) val=0.9 rise=1 td=4n targ v(q) val=0.9 fall=1 td=4n
+meas tran tf_q   trig v(q) val=1.62 fall=1 td=4n targ v(q) val=0.18 fall=1 td=4n
+set curplottitle="Shanmukh-2025112013-Q4-PartI-DFF-clock-to-Q-fall"
+plot v(clk) v(d)+2 v(q)+4 xlimit 4n 8n
+set s_tcqhl = $&tcq_hl
+set s_tfq   = $&tf_q
+
+setplot const
+let tcqlh  = $s_tcqlh
+let tcqhl  = $s_tcqhl
+let tcqavg = (tcqlh + tcqhl)/2
+let tcqwc  = tcqlh
+if tcqhl gt tcqwc
+  let tcqwc = tcqhl
+end
+destroy all
+
+* ============ 2) SETUP / HOLD BISECTIONS (10 % tcq push-out) =================
+* case 1 : setup, D rising  (V0=0,   V1=1.8, sweep TD, TH=20n) -> Q rises
+* case 2 : setup, D falling (V0=1.8, V1=0,   sweep TD, TH=20n) -> Q falls
+* case 3 : hold,  old D=0, D RISES TH after the edge (TD=1n) -> Q must fall to 0
+* case 4 : hold,  old D=1, D FALLS TH after the edge (TD=1n) -> Q must rise to 1
+* Bracket -300 ps .. +500 ps, nbis halvings -> 800 ps / 2^10 = 0.8 ps resolution.
+setplot const
+let res = vector(4)
+let k = 0
+foreach case 1 2 3 4
+  setplot const
+  if ($case eq 1) or ($case eq 4)
+    let v1c  = 1.8
+    let tnom = tcqlh
+    alterparam V0=0
+    alterparam V1=1.8
+  else
+    let v1c  = 0
+    let tnom = tcqhl
+    alterparam V0=1.8
+    alterparam V1=0
+  end
+  let lo = -300e-12
+  let hi = 500e-12
+  let n  = 0
+  while n lt nbis
+    setplot const
+    let xv = (lo + hi)/2
+    if $case lt 3
+      alterparam TD = $&xv
+      alterparam TH = 20n
+    else
+      alterparam TD = 1n
+      alterparam TH = $&xv
+    end
+    reset
+    run
+*   sentinel 1 s: if Q never crosses 50 % the meas fails and tq stays 1 s
+    let tq = 1
+    meas tran tq   trig v(clk) val=0.9 rise=1 td=4n targ v(q) val=0.9 cross=1 td=4n
+    meas tran qfin find v(q) at=8n
+    set s_tq   = $&tq
+    set s_qfin = $&qfin
+    setplot const
+    let pass = abs($s_qfin - v1c) lt 0.18
+    if $s_tq gt (1 + alpha)*tnom
+      let pass = 0
+    end
+    if pass
+      let hi = xv
+    else
+      let lo = xv
+    end
+    let n = n + 1
+    destroy all
+  end
+  setplot const
+  let res[k] = hi
+  let k = k + 1
+end
+
+* ============ 3) WAVEFORMS AT THE REPORTED LIMITS ============================
+setplot const
+let tsur = res[0]
+let tsuf = res[1]
+let thr  = res[2]
+let thf  = res[3]
+alterparam TH=20n
+alterparam V0=0
+alterparam V1=1.8
+alterparam TD = $&tsur
+reset
+run
+set curplottitle="Shanmukh-2025112013-Q4-PartI-DFF-setup-limit-D-rise"
+plot v(clk) v(d)+2 v(q)+4 xlimit 4n 8n
+setplot const
+alterparam V0=1.8
+alterparam V1=0
+alterparam TD = $&tsuf
+reset
+run
+set curplottitle="Shanmukh-2025112013-Q4-PartI-DFF-setup-limit-D-fall"
+plot v(clk) v(d)+2 v(q)+4 xlimit 4n 8n
+setplot const
+alterparam TD=1n
+alterparam V0=1.8
+alterparam V1=0
+alterparam TH = $&thr
+reset
+run
+set curplottitle="Shanmukh-2025112013-Q4-PartI-DFF-hold-limit-D-rise"
+plot v(clk) v(d)+2 v(q)+4 xlimit 4n 8n
+setplot const
+alterparam V0=0
+alterparam V1=1.8
+alterparam TH = $&thf
+reset
+run
+set curplottitle="Shanmukh-2025112013-Q4-PartI-DFF-hold-limit-D-fall"
+plot v(clk) v(d)+2 v(q)+4 xlimit 4n 8n
+
+* ============ 4) SUMMARY (all values in ps) ==================================
+setplot const
+let ps = 1e12
+let p_lh  = tcqlh*ps
+let p_hl  = tcqhl*ps
+let p_avg = tcqavg*ps
+let p_wc  = tcqwc*ps
+let p_tr  = $s_trq*ps
+let p_tf  = $s_tfq*ps
+let r = res*ps
+let su_r = r[0]
+let su_f = r[1]
+let ho_r = r[2]
+let ho_f = r[3]
+echo
+echo "============== TSPC DFF TIMING SUMMARY (schematic, TT, 1.8 V) =============="
+echo "Clock-to-Q rising    tcq_LH          = $&p_lh ps"
+echo "Clock-to-Q falling   tcq_HL          = $&p_hl ps"
+echo "Average clock-to-Q   (LH+HL)/2       = $&p_avg ps"
+echo "Worst-case clock-to-Q max(LH,HL)     = $&p_wc ps"
+echo "Q rise time 10-90 %                  = $&p_tr ps"
+echo "Q fall time 90-10 %                  = $&p_tf ps"
+echo "Setup time (D rising)  [10 % push-out] = $&su_r ps"
+echo "Setup time (D falling) [10 % push-out] = $&su_f ps"
+echo "Hold time  (D rising)  [10 % push-out] = $&ho_r ps"
+echo "Hold time  (D falling) [10 % push-out] = $&ho_f ps"
+echo "Negative setup/hold = the data may change that much AFTER/BEFORE the edge."
+* ---- worst-case numbers and the clock-period limits they set ----
+let tsu_wc = su_r
+if su_f gt tsu_wc
+  let tsu_wc = su_f
+end
+let th_wc = ho_r
+if ho_f gt th_wc
+  let th_wc = ho_f
+end
+let tclk_dff = p_wc + tsu_wc
+let den_q10 = tsu_wc + th_wc
+echo "--- WORST-CASE CLOCK TIMING (stand-alone DFF, no logic: tpd = 0) ---"
+echo "WORST clock-to-Q   tcq,wc            = $&p_wc ps"
+echo "Worst setup time   tsetup,wc         = $&tsu_wc ps"
+echo "Worst hold time    thold,wc          = $&th_wc ps"
+echo "Tclk,min (DFF->DFF) = tcq,wc + tsetup,wc = $&tclk_dff ps"
+if den_q10 gt 0
+  let fq10 = 1e3/den_q10
+  echo "Q10 formula, tpd=0: 1/(tsetup+thold) = $&den_q10 ps -> $&fq10 GHz"
+else
+  echo "Q10 formula, tpd=0: tsetup+thold = $&den_q10 ps (<= 0, limit set by tpd only)"
+end
+echo "(Tclk / fmax with the adder's tpd are printed by the CLA4 and SIMD files)"
+echo "==========================================================================="
+
+* ============ 5) TSPC GLITCH CHECK + FINAL Tclk ===============================
+* D held at 0 and Q = 0: Y is still precharged when CLK rises -> QB dips -> Q bumps.
+alterparam TD=1n
+alterparam TH=20n
+alterparam V0=0
+alterparam V1=0
+reset
+run
+meas tran gl max v(q) from=4.9n to=8n
+set s_gl = $&gl
+setplot const
+echo "TSPC Q glitch (Q=0, D=0 at the edge) = $s_gl V   (must stay well below 0.9 V)"
+echo
+echo "*** FINAL  Tclk,min (DFF->DFF) = tcq,wc + tsetup,wc = $&tclk_dff ps ***"
+echo "==========================================================================="
+
+.endc
+.end

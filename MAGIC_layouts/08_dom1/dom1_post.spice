@@ -1,0 +1,48 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from dom1.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt dom1 vdd gnd clkd c g0 p0 c0
+M1000 a_9_9# clkd vdd vdd CMOSP w=1.8u l=0.18u
++  ad=1.5795p pd=6.12u as=2.7459p ps=10.62u
+M1001 vdd c a_9_9# vdd CMOSP w=0.27u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1002 c a_9_9# vdd vdd CMOSP w=1.44u l=0.18u
++  ad=1.1664p pd=4.5u as=0p ps=0u
+M1003 gnd clkd a_n2_9# Gnd CMOSN w=1.44u l=0.18u
++  ad=1.4904p pd=5.4u as=2.0736p ps=8.46u
+M1004 a_9_9# g0 a_n2_9# Gnd CMOSN w=0.72u l=0.18u
++  ad=0.9072p pd=3.96u as=0p ps=0u
+M1005 a_n2_9# c0 a_25_9# Gnd CMOSN w=0.72u l=0.18u
++  ad=0p pd=0u as=0.9072p ps=3.96u
+M1006 c a_9_9# gnd Gnd CMOSN w=0.72u l=0.18u
++  ad=0.5832p pd=3.06u as=0p ps=0u
+M1007 a_25_9# p0 a_9_9# Gnd CMOSN w=0.72u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+C0 a_9_9# gnd 0.03fF
+C1 a_n2_9# gnd 0.05fF
+C2 vdd c 0.12fF
+C3 a_9_9# g0 0.13fF
+C4 a_9_9# a_n2_9# 0.10fF
+C5 c0 a_n2_9# 0.14fF
+C6 a_9_9# clkd 0.34fF
+C7 a_9_9# p0 0.11fF
+C8 a_n2_9# g0 0.11fF
+C9 c gnd 0.03fF
+C10 p0 a_n2_9# 0.01fF
+C11 clkd p0 0.01fF
+C12 vdd a_9_9# 0.13fF
+C13 c a_9_9# 0.47fF
+C14 vdd clkd 0.06fF
+C15 a_n2_9# Gnd 0.52fF
+C16 a_9_9# Gnd 0.60fF
+C17 gnd Gnd 0.14fF
+C18 c0 Gnd 0.27fF
+C19 g0 Gnd 0.37fF
+C20 p0 Gnd 0.42fF
+C21 c Gnd 0.98fF
+C22 clkd Gnd 0.50fF
+C23 vdd Gnd 4.13fF
+.ends
+

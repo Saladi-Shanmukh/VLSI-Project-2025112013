@@ -1,0 +1,120 @@
+.include TSMC_180nm.txt
+
+.param SUPPLY=1.8
+.param LAMBDA=0.09u
+.param LCH={2*LAMBDA}
+
+.global gnd vdd
+
+* ---------------- sizing -----------------
+* NOTE: equal L does not mean equal W -> sweep these to tune delay / full swing
+.param KN_INV=6     KP_INV=12       $ generic inverter
+.param KN_NAND=8    KP_NAND=12      $ NAND2 (2 series NMOS)
+* ---- TSPC DFF sizing (identical block in every netlist; W = k*LAMBDA) ----
+* FINAL sizing, chosen from the measured TSPC sizing sweep: lowest clock-to-Q, smallest
+* glitch, Tclk(DFF->DFF) within 3 ps of the fastest option with ~9 % less transistor width.
+*   measured: tcq,wc 127.7 ps | tsu D-rise 6.6 ps | tsu D-fall 66.0 ps | Q glitch 0.024 V
+.param KP_S1=16  KN_S1=8        $ stage 1 : 2 series PMOS (CLK, D) + NMOS (D)
+.param KP_S2=8   KN_S2=16       $ stage 2 : precharge PMOS (CLK) + 2 series NMOS (X, CLK)
+.param KP_S3=12  KN_S3=6        $ stage 3 : PMOS (Y) + 2 series NMOS (CLK, Y)
+.param KN_DFF=8  KP_DFF=16      $ output inverter QB -> Q (drives the fan-out / load)
+.param KN_PASS=12                   $ CPL NMOS pass devices (must beat restorer)
+.param KP_RES=4                     $ CPL PMOS level restorers (weak)
+.param KN_CPLI=6    KP_CPLI=12      $ CPL input inverters Abar / Bbar
+.param KN_SUM=10    KP_SUM=20       $ static sum XOR (2 series devices)
+.param KN_SUMI=6    KP_SUMI=12      $ sum XOR input inverters
+.param KP_PRE=20                    $ domino precharge PMOS
+.param KP_KEEP=3                    $ domino keeper (weak)
+.param KN_OINV=8    KP_OINV=16      $ domino output inverter
+.param KB1=8   KF1=16               $ C1 branch / footer
+.param KB2=10  KF2=20               $ C2
+.param KB3=12  KF3=24               $ C3
+.param KB4=14  KF4=28               $ C4
+.param KN_CK1=48  KP_CK1=96         $ CLKbar driver (TSPC DFFs use CLK only -> feeds the CLK_DYN chain)
+.param KN_CK2=24   KP_CK2=12         $ delay inverter (weak -> more delay)
+.param KN_CK3=20  KP_CK3=40         $ CLK_DYN driver (precharge PMOS + footers)
+.param WLOAD_N={10*LAMBDA}  WLOAD_P={20*LAMBDA}   $ fixed output load inverter 20L/10L
+
+* ----------------  transistors -------------------------------------
+.subckt NM d g s w=0.9u
+M1 d g s gnd CMOSN W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends NM
+
+.subckt PM d g s w=1.8u
+M1 d g s vdd CMOSP W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends PM
+
+.subckt INV a y kn=6 kp=12
+XN y a gnd NM w={kn*LAMBDA}
+XP y a vdd PM w={kp*LAMBDA}
+.ends INV
+
+* ---------------- TSPC positive-edge Dff -----
+* 11 MOSFETs, clocked by CLK ONLY (no CLKbar):
+*  stage 1 (p-latch)   MP1(CLK) - MP2(D) - MN1(D)     : transparent while CLK=0, X = NOT D
+*  stage 2 (precharge) MP3(CLK) / MN2(X) - MN3(CLK)  : CLK=0 -> Y precharged to 1
+*                                                       CLK rises -> Y = NOT X = D, then held
+*                                                       (X can only fall while CLK=1 -> Y keeps)
+*  stage 3 (n-latch)   MP4(Y) / MN4(CLK) - MN5(Y)    : CLK=1 -> QB = NOT Y ; CLK=0 -> QB held
+*  output inverter     MP6 / MN6                      : Q = NOT QB (static, buffered output)
+* t_setup ~ stage-1 delay (D -> X before CLK rises) ; t_hold ~ stage-2 discharge of Y.
+.subckt DFF d q clk
+XMP1 n1 clk vdd PM w={KP_S1*LAMBDA}
+XMP2 x  d   n1  PM w={KP_S1*LAMBDA}
+XMN1 x  d   gnd NM w={KN_S1*LAMBDA}
+XMP3 y  clk vdd PM w={KP_S2*LAMBDA}
+XMN2 y  x   n2  NM w={KN_S2*LAMBDA}
+XMN3 n2 clk gnd NM w={KN_S2*LAMBDA}
+XMP4 qb y   vdd PM w={KP_S3*LAMBDA}
+XMN4 qb clk n3  NM w={KN_S3*LAMBDA}
+XMN5 n3 y   gnd NM w={KN_S3*LAMBDA}
+XOUT qb q INV kn={KN_DFF} kp={KP_DFF}
+.ends DFF
+
+* ---------------- clock generator ------------------
+* CLK_DYN = delayed CLKbar. CLK_DYN=1 (CLK low)  -> evaluate
+*                           CLK_DYN=0 (CLK high) -> precharge (after delay: output-DFF hold)
+.subckt CLKGEN clk clkb clkd
+XK1 clk  clkb INV kn={KN_CK1} kp={KP_CK1}
+XK2 clkb k2   INV kn={KN_CK2} kp={KP_CK2}
+XK3 k2   clkd INV kn={KN_CK3} kp={KP_CK3}
+.ends CLKGEN
+
+.param T=4n
+.param TR=50p
+VDD vdd gnd 'SUPPLY'
+VCLK clk gnd PULSE(0 'SUPPLY' '0.5*T' 'TR' 'TR' '0.5*T-TR' 'T')
+XCK clk clkb clkd CLKGEN
+XD0 gnd q0 clk DFF
+XD1 gnd q1 clk DFF
+XD2 gnd q2 clk DFF
+XD3 gnd q3 clk DFF
+XD4 gnd q4 clk DFF
+XD5 gnd q5 clk DFF
+XD6 gnd q6 clk DFF
+XD7 gnd q7 clk DFF
+XD8 gnd q8 clk DFF
+XD9 gnd q9 clk DFF
+XD10 gnd q10 clk DFF
+XD11 gnd q11 clk DFF
+XD12 gnd q12 clk DFF
+XD13 gnd q13 clk DFF
+* CLK_DYN load = 4 precharge PMOS (40 lambda) + 4 footers (88 lambda)
+XLP n1 clkd vdd PM w={40*LAMBDA}
+XLN n2 clkd gnd NM w={88*LAMBDA}
+.tran 5p '2.5*T'
+.meas tran t_clkb      trig v(clk) val='SUPPLY/2' rise=1 targ v(clkb) val='SUPPLY/2' fall=1    $ CLK rise -> CLKbar fall (clock skew)
+.meas tran t_clkb_r    trig v(clk) val='SUPPLY/2' fall=1 targ v(clkb) val='SUPPLY/2' rise=1
+.meas tran t_pre_start trig v(clk) val='SUPPLY/2' rise=1 targ v(clkd) val='SUPPLY/2' fall=1    $ CLK rise -> precharge starts (must exceed DFF hold)
+.meas tran t_eval_start trig v(clk) val='SUPPLY/2' fall=1 targ v(clkd) val='SUPPLY/2' rise=1   $ CLK fall -> evaluate starts
+.meas tran iavg avg i(VDD) from='0.5*T' to='2.5*T'
+.meas tran pavg param='-iavg*SUPPLY'
+.control
+set hcopypscolor = 1
+set color0=white
+set color1=black
+run
+set curplottitle="Shanmukh-2025112013-Q-PartI-clock-gen"
+plot v(clk) v(clkb)+2 v(clkd)+4
+.endc
+.end

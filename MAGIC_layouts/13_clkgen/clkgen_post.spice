@@ -1,0 +1,48 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from clkgen.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt clkgen vdd gnd clk clkb clkd
+M1000 vdd clk clkb vdd CMOSP w=2.16u l=0.18u
++  ad=8.9748p pd=25.74u as=5.4432p ps=13.68u
+M1001 vdd clkb a_n2_9# vdd CMOSP w=1.08u l=0.18u
++  ad=0p pd=0u as=0.8748p ps=3.78u
+M1002 clkb clk vdd vdd CMOSP w=2.16u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1003 clkd a_n2_9# gnd Gnd CMOSN w=1.8u l=0.18u
++  ad=1.458p pd=5.22u as=5.2812p ps=13.68u
+M1004 vdd clk clkb vdd CMOSP w=2.16u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1005 vdd a_n2_9# clkd vdd CMOSP w=1.8u l=0.18u
++  ad=0p pd=0u as=2.268p ps=6.12u
+M1006 clkb clk vdd vdd CMOSP w=2.16u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1007 gnd clkb a_n2_9# Gnd CMOSN w=2.16u l=0.18u
++  ad=0p pd=0u as=1.7496p ps=5.94u
+M1008 gnd clk clkb Gnd CMOSN w=2.16u l=0.18u
++  ad=0p pd=0u as=2.7216p ps=6.84u
+M1009 clkb clk gnd Gnd CMOSN w=2.16u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1010 clkd a_n2_9# vdd vdd CMOSP w=1.8u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+C0 gnd clkd 0.03fF
+C1 clkd a_n2_9# 0.34fF
+C2 vdd clkb 0.17fF
+C3 clkb clk 0.82fF
+C4 vdd a_n2_9# 0.17fF
+C5 clk a_n2_9# 0.33fF
+C6 vdd clkd 0.02fF
+C7 vdd clk 0.33fF
+C8 clkb gnd 0.03fF
+C9 clkb a_n2_9# 0.80fF
+C10 gnd a_n2_9# 0.03fF
+C11 clkb clkd 0.06fF
+C12 a_n2_9# Gnd 0.98fF
+C13 gnd Gnd 0.25fF
+C14 clkd Gnd 0.63fF
+C15 clkb Gnd 1.02fF
+C16 clk Gnd 1.14fF
+C17 vdd Gnd 5.98fF
+.ends
+

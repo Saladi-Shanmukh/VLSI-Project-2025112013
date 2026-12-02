@@ -1,0 +1,56 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from dff.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt dff vdd gnd d q clk
+M1000 q a_54_9# gnd Gnd CMOSN w=0.72u l=0.18u
++  ad=0.5832p pd=3.06u as=2.3166p ps=9.36u
+M1001 a_41_9# clk vdd vdd CMOSP w=0.72u l=0.18u
++  ad=0.5832p pd=3.06u as=3.1428p ps=10.8u
+M1002 q a_54_9# vdd vdd CMOSP w=1.44u l=0.18u
++  ad=1.1664p pd=4.5u as=0p ps=0u
+M1003 vdd clk a_9_94# vdd CMOSP w=1.44u l=0.18u
++  ad=0p pd=0u as=1.8144p ps=5.4u
+M1004 vdd a_41_9# a_54_9# vdd CMOSP w=1.08u l=0.18u
++  ad=0p pd=0u as=0.8748p ps=3.78u
+M1005 gnd a_41_9# a_65_9# Gnd CMOSN w=0.54u l=0.18u
++  ad=0p pd=0u as=0.6804p ps=3.6u
+M1006 a_65_9# clk a_54_9# Gnd CMOSN w=0.54u l=0.18u
++  ad=0p pd=0u as=0.4374p ps=2.7u
+M1007 gnd d a_n2_9# Gnd CMOSN w=0.72u l=0.18u
++  ad=0p pd=0u as=0.5832p ps=3.06u
+M1008 a_41_9# a_n2_9# a_25_9# Gnd CMOSN w=1.44u l=0.18u
++  ad=1.1664p pd=4.5u as=1.8144p ps=5.4u
+M1009 a_25_9# clk gnd Gnd CMOSN w=1.44u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1010 a_9_94# d a_n2_9# vdd CMOSP w=1.44u l=0.18u
++  ad=0p pd=0u as=1.1664p ps=4.5u
+C0 a_54_9# gnd 0.03fF
+C1 clk a_n2_9# 0.18fF
+C2 d a_n2_9# 0.18fF
+C3 a_41_9# clk 0.23fF
+C4 vdd clk 0.13fF
+C5 d vdd 0.06fF
+C6 a_41_9# a_n2_9# 0.13fF
+C7 vdd a_n2_9# 0.07fF
+C8 a_41_9# vdd 0.10fF
+C9 gnd a_n2_9# 0.03fF
+C10 a_41_9# q 0.13fF
+C11 clk a_54_9# 0.21fF
+C12 vdd q 0.07fF
+C13 a_41_9# gnd 0.03fF
+C14 gnd q 0.03fF
+C15 a_41_9# a_54_9# 1.39fF
+C16 vdd a_54_9# 0.12fF
+C17 a_54_9# q 0.35fF
+C18 a_41_9# Gnd 0.15fF
+C19 a_n2_9# Gnd 0.74fF
+C20 a_54_9# Gnd 0.17fF
+C21 gnd Gnd 0.33fF
+C22 q Gnd 0.49fF
+C23 clk Gnd 1.06fF
+C24 d Gnd 0.41fF
+C25 vdd Gnd 4.62fF
+.ends
+

@@ -1,0 +1,717 @@
+
+.include TSMC_180nm.txt
+
+.param SUPPLY=1.8
+.param LAMBDA=0.09u
+.param LCH={2*LAMBDA}
+
+.global gnd vdd
+
+* ---------------- sizing  -----------------
+* NOTE: equal L does not mean equal W -> sweep these to tune delay / full swing
+.param KN_INV=6     KP_INV=12       $ generic inverter
+.param KN_NAND=8    KP_NAND=12      $ NAND2 (2 series NMOS)
+* ---- TSPC DFF sizing (identical block in every netlist; W = k*LAMBDA) ----
+* FINAL sizing, chosen from the measured TSPC sizing sweep: lowest clock-to-Q, smallest
+* glitch, Tclk(DFF->DFF) within 3 ps of the fastest option with ~9 % less transistor width.
+*   measured: tcq,wc 127.7 ps | tsu D-rise 6.6 ps | tsu D-fall 66.0 ps | Q glitch 0.024 V
+.param KP_S1=16  KN_S1=8        $ stage 1 : 2 series PMOS (CLK, D) + NMOS (D)
+.param KP_S2=8   KN_S2=16       $ stage 2 : precharge PMOS (CLK) + 2 series NMOS (X, CLK)
+.param KP_S3=12  KN_S3=6        $ stage 3 : PMOS (Y) + 2 series NMOS (CLK, Y)
+.param KN_DFF=8  KP_DFF=16      $ output inverter QB -> Q (drives the fan-out / load)
+.param KN_PASS=12                   $ CPL NMOS pass devices (must beat restorer)
+.param KP_RES=4                     $ CPL PMOS level restorers (weak)
+.param KN_CPLI=6    KP_CPLI=12      $ CPL input inverters Abar / Bbar
+.param KN_SUM=10    KP_SUM=20       $ static sum XOR (2 series devices)
+.param KN_SUMI=6    KP_SUMI=12      $ sum XOR input inverters
+.param KP_PRE=20                    $ domino precharge PMOS
+.param KP_KEEP=3                    $ domino keeper (weak)
+.param KN_OINV=8    KP_OINV=16      $ domino output inverter
+.param KB1=8   KF1=16               $ C1 branch / footer
+.param KB2=10  KF2=20               $ C2
+.param KB3=12  KF3=24               $ C3
+.param KB4=14  KF4=28               $ C4
+.param KN_CK1=48  KP_CK1=96         $ CLKbar driver (TSPC DFFs use CLK only -> feeds the CLK_DYN chain)
+.param KN_CK2=24   KP_CK2=12         $ delay inverter (weak -> more delay)
+.param KN_CK3=20  KP_CK3=40         $ CLK_DYN driver (precharge PMOS + footers)
+.param WLOAD_N={10*LAMBDA}  WLOAD_P={20*LAMBDA}   $ fixed output load inverter 20L/10L
+
+* ---------------- transistors -------------------------------------
+.subckt NM d g s w=0.9u
+M1 d g s gnd CMOSN W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends NM
+
+.subckt PM d g s w=1.8u
+M1 d g s vdd CMOSP W={w} L={LCH} AS={5*w*LAMBDA} PS={10*LAMBDA+2*w} AD={5*w*LAMBDA} PD={10*LAMBDA+2*w}
+.ends PM
+
+* ---------------- static CMOS inverter / NAND2 / AND2 ------------------------
+.subckt INV a y kn=6 kp=12
+XN y a gnd NM w={kn*LAMBDA}
+XP y a vdd PM w={kp*LAMBDA}
+.ends INV
+
+.subckt NAND2 a b y kn=8 kp=12
+XPA y a vdd PM w={kp*LAMBDA}
+XPB y b vdd PM w={kp*LAMBDA}
+XNA y a m NM w={kn*LAMBDA}
+XNB m b gnd NM w={kn*LAMBDA}
+.ends NAND2
+
+.subckt AND2 a b y
+XNAND a b n NAND2 kn={KN_NAND} kp={KP_NAND}
+XINV n y INV kn={KN_INV} kp={KP_INV}
+.ends AND2
+
+* ---------------- TSPC positive-edge D flip-flop (true single-phase clock) -----
+* 11 MOSFETs, clocked by CLK ONLY (no CLKbar):
+*  stage 1 (p-latch)   MP1(CLK) - MP2(D) - MN1(D)     : transparent while CLK=0, X = NOT D
+*  stage 2 (precharge) MP3(CLK) / MN2(X) - MN3(CLK)  : CLK=0 -> Y precharged to 1
+*                                                       CLK rises -> Y = NOT X = D, then held
+*                                                       (X can only fall while CLK=1 -> Y keeps)
+*  stage 3 (n-latch)   MP4(Y) / MN4(CLK) - MN5(Y)    : CLK=1 -> QB = NOT Y ; CLK=0 -> QB held
+*  output inverter     MP6 / MN6                      : Q = NOT QB (static, buffered output)
+* t_setup ~ stage-1 delay (D -> X before CLK rises) ; t_hold ~ stage-2 discharge of Y.
+.subckt DFF d q clk
+XMP1 n1 clk vdd PM w={KP_S1*LAMBDA}
+XMP2 x  d   n1  PM w={KP_S1*LAMBDA}
+XMN1 x  d   gnd NM w={KN_S1*LAMBDA}
+XMP3 y  clk vdd PM w={KP_S2*LAMBDA}
+XMN2 y  x   n2  NM w={KN_S2*LAMBDA}
+XMN3 n2 clk gnd NM w={KN_S2*LAMBDA}
+XMP4 qb y   vdd PM w={KP_S3*LAMBDA}
+XMN4 qb clk n3  NM w={KN_S3*LAMBDA}
+XMN5 n3 y   gnd NM w={KN_S3*LAMBDA}
+XOUT qb q INV kn={KN_DFF} kp={KP_DFF}
+.ends DFF
+
+* ---------------- CPL XOR : P = A xor B, Pb = A xnor B (10 MOSFETs) ----------
+.subckt CPLXOR a b p pb
+XIA a an INV kn={KN_CPLI} kp={KP_CPLI}
+XIB b bn INV kn={KN_CPLI} kp={KP_CPLI}
+XN1 an b p  NM w={KN_PASS*LAMBDA}
+XN2 a  bn p  NM w={KN_PASS*LAMBDA}
+XN3 an bn pb NM w={KN_PASS*LAMBDA}
+XN4 a  b pb NM w={KN_PASS*LAMBDA}
+* cross-coupled PMOS level restoration
+XPR1 p  pb vdd PM w={KP_RES*LAMBDA}
+XPR2 pb p  vdd PM w={KP_RES*LAMBDA}
+.ends CPLXOR
+
+* ---------------- static complementary CMOS XOR  -----------------
+.subckt SUMXOR a b y
+XIA a an INV kn={KN_SUMI} kp={KP_SUMI}
+XIB b bn INV kn={KN_SUMI} kp={KP_SUMI}
+* PUN: (A,B') series  ||  (A',B) series
+XP1 y   a  m1 PM w={KP_SUM*LAMBDA}
+XP2 m1  bn vdd PM w={KP_SUM*LAMBDA}
+XP3 y   an m2 PM w={KP_SUM*LAMBDA}
+XP4 m2  b  vdd PM w={KP_SUM*LAMBDA}
+* PDN: (A,B) series  ||  (A',B') series
+XN1 y   a  n1 NM w={KN_SUM*LAMBDA}
+XN2 n1  b  gnd NM w={KN_SUM*LAMBDA}
+XN3 y   an n2 NM w={KN_SUM*LAMBDA}
+XN4 n2  bn gnd NM w={KN_SUM*LAMBDA}
+.ends SUMXOR
+
+* Domino carry C1: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM1 clkd c g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC111 x g0 ft NM w={KB1*LAMBDA}
+XMC121 x p0 n2_1 NM w={KB1*LAMBDA}
+XMC122 n2_1 c0 ft NM w={KB1*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF1*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM1
+
+* Domino carry C2: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM2 clkd c g1 p1 g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC211 x g1 ft NM w={KB2*LAMBDA}
+XMC221 x p1 n2_1 NM w={KB2*LAMBDA}
+XMC222 n2_1 g0 ft NM w={KB2*LAMBDA}
+XMC231 x p1 n3_1 NM w={KB2*LAMBDA}
+XMC232 n3_1 p0 n3_2 NM w={KB2*LAMBDA}
+XMC233 n3_2 c0 ft NM w={KB2*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF2*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM2
+
+* Domino carry C3: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM3 clkd c g2 p2 g1 p1 g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC311 x g2 ft NM w={KB3*LAMBDA}
+XMC321 x p2 n2_1 NM w={KB3*LAMBDA}
+XMC322 n2_1 g1 ft NM w={KB3*LAMBDA}
+XMC331 x p2 n3_1 NM w={KB3*LAMBDA}
+XMC332 n3_1 p1 n3_2 NM w={KB3*LAMBDA}
+XMC333 n3_2 g0 ft NM w={KB3*LAMBDA}
+XMC341 x p2 n4_1 NM w={KB3*LAMBDA}
+XMC342 n4_1 p1 n4_2 NM w={KB3*LAMBDA}
+XMC343 n4_2 p0 n4_3 NM w={KB3*LAMBDA}
+XMC344 n4_3 c0 ft NM w={KB3*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF3*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM3
+
+* Domino carry C4: PRE_B = EVAL = CLKD ; dynamic node x, footer MN_FOOT
+.subckt DOM4 clkd c g3 p3 g2 p2 g1 p1 g0 p0 c0
+XMP_PRE  x clkd vdd PM w={KP_PRE*LAMBDA}
+XMP_KEEP x c    vdd PM w={KP_KEEP*LAMBDA}
+XMC411 x g3 ft NM w={KB4*LAMBDA}
+XMC421 x p3 n2_1 NM w={KB4*LAMBDA}
+XMC422 n2_1 g2 ft NM w={KB4*LAMBDA}
+XMC431 x p3 n3_1 NM w={KB4*LAMBDA}
+XMC432 n3_1 p2 n3_2 NM w={KB4*LAMBDA}
+XMC433 n3_2 g1 ft NM w={KB4*LAMBDA}
+XMC441 x p3 n4_1 NM w={KB4*LAMBDA}
+XMC442 n4_1 p2 n4_2 NM w={KB4*LAMBDA}
+XMC443 n4_2 p1 n4_3 NM w={KB4*LAMBDA}
+XMC444 n4_3 g0 ft NM w={KB4*LAMBDA}
+XMC451 x p3 n5_1 NM w={KB4*LAMBDA}
+XMC452 n5_1 p2 n5_2 NM w={KB4*LAMBDA}
+XMC453 n5_2 p1 n5_3 NM w={KB4*LAMBDA}
+XMC454 n5_3 p0 n5_4 NM w={KB4*LAMBDA}
+XMC455 n5_4 c0 ft NM w={KB4*LAMBDA}
+XMN_FOOT ft clkd gnd NM w={KF4*LAMBDA}
+XOUT x c INV kn={KN_OINV} kp={KP_OINV}
+.ends DOM4
+
+* ---------------- 4-bit CLA (13 DFFs) ----------------------------------
+* A/B registered, Cin direct, sums + Cout registered.
+* sr0..sr3 / c4 are the UNREGISTERED sum / carry nodes (probe + SIMD carry gate).
+.subckt CLA4 a0 a1 a2 a3 b0 b1 b2 b3 cin clk clkb clkd s0 s1 s2 s3 cout sr0 sr1 sr2 sr3 c4
+* --- input DFFs
+XDA0 a0 aq0 clk DFF
+XDB0 b0 bq0 clk DFF
+XDA1 a1 aq1 clk DFF
+XDB1 b1 bq1 clk DFF
+XDA2 a2 aq2 clk DFF
+XDB2 b2 bq2 clk DFF
+XDA3 a3 aq3 clk DFF
+XDB3 b3 bq3 clk DFF
+* --- propagate (CPL XOR) and generate (AND)
+XP0 aq0 bq0 p0 pb0 CPLXOR
+XG0 aq0 bq0 g0 AND2
+XP1 aq1 bq1 p1 pb1 CPLXOR
+XG1 aq1 bq1 g1 AND2
+XP2 aq2 bq2 p2 pb2 CPLXOR
+XG2 aq2 bq2 g2 AND2
+XP3 aq3 bq3 p3 pb3 CPLXOR
+XG3 aq3 bq3 g3 AND2
+* --- domino carries (c0 = cin)
+XC1 clkd c1 g0 p0 cin DOM1
+XC2 clkd c2 g1 p1 g0 p0 cin DOM2
+XC3 clkd c3 g2 p2 g1 p1 g0 p0 cin DOM3
+XC4 clkd c4 g3 p3 g2 p2 g1 p1 g0 p0 cin DOM4
+* --- sum XORs  S0=P0^C0 ... S3=P3^C3
+XS0 p0 cin sr0 SUMXOR
+XS1 p1 c1  sr1 SUMXOR
+XS2 p2 c2  sr2 SUMXOR
+XS3 p3 c3  sr3 SUMXOR
+* --- output DFFs
+XDS0 sr0 s0 clk DFF
+XDS1 sr1 s1 clk DFF
+XDS2 sr2 s2 clk DFF
+XDS3 sr3 s3 clk DFF
+XDCO c4  cout clk DFF
+.ends CLA4
+
+* ---------------- clock generator --
+* CLK_DYN = delayed CLKbar. CLK_DYN=1 (CLK low)  -> evaluate
+*                           CLK_DYN=0 (CLK high) -> precharge (after delay: output-DFF hold)
+.subckt CLKGEN clk clkb clkd
+XK1 clk  clkb INV kn={KN_CK1} kp={KP_CK1}
+XK2 clkb k2   INV kn={KN_CK2} kp={KP_CK2}
+XK3 k2   clkd INV kn={KN_CK3} kp={KP_CK3}
+.ends CLKGEN
+
+* ---------------- SIMD carry gate: Cin_upper = CoutL AND NOT(MODE) (8 MOSFETs) -
+.subckt CGATE coutl mode cinu
+XMI  mode modeb INV kn={KN_INV} kp={KP_INV}
+XMA  coutl modeb nn NAND2 kn={KN_NAND} kp={KP_NAND}
+XMO  nn cinu INV kn={KN_INV} kp={KP_INV}
+.ends CGATE
+
+* ---------------- fixed output load inverter-------
+.subckt LOADINV a
+XLN y a gnd NM w={WLOAD_N}
+XLP y a vdd PM w={WLOAD_P}
+.ends LOADINV
+
+* ---------------- 8-bit SIMD adder e -----------------------
+.subckt CLA8_SIMD a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin mode clk clkb clkd s0 s1 s2 s3 s4 s5 s6 s7 coutl cout srl3 sr7 c4l c8
+* Cin0 is registered (same 11-T TSPC DFF as A/B) -> cinq is C0 of the lower slice
+XDCI cin cinq clk DFF
+XLO a0 a1 a2 a3 b0 b1 b2 b3 cinq clk clkb clkd s0 s1 s2 s3 coutl sr0 sr1 sr2 srl3 c4l CLA4
+XGATE c4l mode cinu CGATE
+XHI a4 a5 a6 a7 b4 b5 b6 b7 cinu clk clkb clkd s4 s5 s6 s7 cout sr4 sr5 sr6 sr7 c8 CLA4
+.ends CLA8_SIMD
+
+.subckt CLA8_BASE a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin clk clkb clkd s0 s1 s2 s3 s4 s5 s6 s7 coutl cout srl3 sr7 c4l c8
+* Cin0 is registered, exactly as in the SIMD adder
+XDCI cin cinq clk DFF
+XLO a0 a1 a2 a3 b0 b1 b2 b3 cinq clk clkb clkd s0 s1 s2 s3 coutl sr0 sr1 sr2 srl3 c4l CLA4
+* baseline: NO gating, lower carry feeds upper Cin directly
+RDIR c4l cinu 1m
+XHI a4 a5 a6 a7 b4 b5 b6 b7 cinu clk clkb clkd s4 s5 s6 s7 cout sr4 sr5 sr6 sr7 c8 CLA4
+.ends CLA8_BASE
+
+
+*        8-bit SIMD-RECONFIGURABLE CLA (Part II) + BASELINE 8-bit CLA
+
+*
+*                               --- OUTPUTS---
+*   k=0 : A=00 B=00 Cin=0 -> MODE=0: S=00 Cout=0   MODE=1: S=00 CoutHi=0 CoutLo=0
+*   k=1 : A=FF B=00 Cin=0 -> MODE=0: S=FF Cout=0   MODE=1: S=FF CoutHi=0 CoutLo=0
+*   k=2 : A=FF B=00 Cin=1 -> MODE=0: S=00 Cout=1   MODE=1: S=F0 CoutHi=0 CoutLo=1
+*   k=3 : A=0F B=01 Cin=0 -> MODE=0: S=10 Cout=0   MODE=1: S=00 CoutHi=0 CoutLo=1
+*   k=4 : A=5A B=A5 Cin=1 -> MODE=0: S=00 Cout=1   MODE=1: S=F0 CoutHi=0 CoutLo=1
+*   k=5 : A=AA B=55 Cin=0 -> MODE=0: S=FF Cout=0   MODE=1: S=FF CoutHi=0 CoutLo=0
+*   k=6 : A=FF B=FF Cin=1 -> MODE=0: S=FF Cout=1   MODE=1: S=EF CoutHi=1 CoutLo=1
+*   k=7 : A=00 B=00 Cin=0 -> MODE=0: S=00 Cout=0   MODE=1: S=00 CoutHi=0 CoutLo=0
+
+.param T=12n            $ clock period (sweep down for fmax)
+.param TR=100p
+.param TCR={0.1*T}
+.param MODE_VAL=0       $ 0 = 8-bit, 1 = dual 4-bit
+.param BASELINE=0       $ 0 = SIMD design, 1 = direct 8-bit CLA
+.param CLA_EN=1         $ 1 = adder stimulus active (the control block switches it off
+.param DFF_EN=0         $     while it characterises the stand-alone DFF)
+.param TD=1n  TH=20n  V0=0  V1=1.8   $ DFF test: D arrives TD before / leaves TH after the edge
+
+VDD  vdd gnd 'SUPPLY'
+VCLK clk gnd PULSE(0 {CLA_EN*SUPPLY} {0.5*T} {TR} {TR} {0.3*T-TR} {T})
+VMODE mode gnd {MODE_VAL*SUPPLY*CLA_EN}
+
+* ---- stand-alone DFF test bench (setup / hold / clock-to-Q of the SAME flop) ----
+* dummy edge at 1n loads the OLD data, test edge (50 %) at 5n+TR/2. Idle (0 V) when DFF_EN=0;
+* it then only adds the leakage of one flop to i(VDD), identical in SIMD and baseline runs.
+VCLKT clkt gnd PWL(0 0 1n 0 {1n+TR} {SUPPLY*DFF_EN} 2.5n {SUPPLY*DFF_EN} {2.5n+TR} 0 5n 0 {5n+TR} {SUPPLY*DFF_EN} 9.8n {SUPPLY*DFF_EN} {9.8n+TR} 0)
+VDT   dt   gnd PWL(0 {V0*DFF_EN} {5n-TD} {V0*DFF_EN} {5n-TD+TR} {V1*DFF_EN} {5n+TH} {V1*DFF_EN} {5n+TH+TR} {V0*DFF_EN} 40n {V0*DFF_EN})
+XDFFT dt qt clkt DFF
+XLQT  qt LOADINV
+
+VA0 a0 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(4+0.25)*T} {1*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB0 b0 gnd PWL(0 {0*SUPPLY*CLA_EN} {(3+0.25)*T} {0*SUPPLY*CLA_EN} {(3+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VA1 a1 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB1 b1 gnd PWL(0 {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VA2 a2 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(4+0.25)*T} {1*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB2 b2 gnd PWL(0 {0*SUPPLY*CLA_EN} {(4+0.25)*T} {0*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VA3 a3 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB3 b3 gnd PWL(0 {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VA4 a4 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(3+0.25)*T} {1*SUPPLY*CLA_EN} {(3+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(4+0.25)*T} {0*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(5+0.25)*T} {1*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB4 b4 gnd PWL(0 {0*SUPPLY*CLA_EN} {(5+0.25)*T} {0*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VA5 a5 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(3+0.25)*T} {1*SUPPLY*CLA_EN} {(3+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(5+0.25)*T} {0*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB5 b5 gnd PWL(0 {0*SUPPLY*CLA_EN} {(4+0.25)*T} {0*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(5+0.25)*T} {1*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VA6 a6 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(3+0.25)*T} {1*SUPPLY*CLA_EN} {(3+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(4+0.25)*T} {0*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(5+0.25)*T} {1*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB6 b6 gnd PWL(0 {0*SUPPLY*CLA_EN} {(5+0.25)*T} {0*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VA7 a7 gnd PWL(0 {0*SUPPLY*CLA_EN} {(1+0.25)*T} {0*SUPPLY*CLA_EN} {(1+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(3+0.25)*T} {1*SUPPLY*CLA_EN} {(3+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(5+0.25)*T} {0*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+VB7 b7 gnd PWL(0 {0*SUPPLY*CLA_EN} {(4+0.25)*T} {0*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(5+0.25)*T} {1*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+* Cin0 is registered (XDCI): applied like A/B at (k+0.25)T, captured at (k+0.5)T
+VCIN cin gnd PWL(0 {0*SUPPLY*CLA_EN} {(2+0.25)*T} {0*SUPPLY*CLA_EN} {(2+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(3+0.25)*T} {1*SUPPLY*CLA_EN} {(3+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(4+0.25)*T} {0*SUPPLY*CLA_EN} {(4+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(5+0.25)*T} {1*SUPPLY*CLA_EN} {(5+0.25)*T+TR} {0*SUPPLY*CLA_EN} {(6+0.25)*T} {0*SUPPLY*CLA_EN} {(6+0.25)*T+TR} {1*SUPPLY*CLA_EN} {(7+0.25)*T} {1*SUPPLY*CLA_EN} {(7+0.25)*T+TR} {0*SUPPLY*CLA_EN})
+
+XCK clk clkb clkd CLKGEN
+
+.if (BASELINE==0)
+XDUT a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin mode clk clkb clkd s0 s1 s2 s3 s4 s5 s6 s7 coutl cout srl3 sr7 c4l c8 CLA8_SIMD
+.else
+XDUT a0 a1 a2 a3 a4 a5 a6 a7 b0 b1 b2 b3 b4 b5 b6 b7 cin clk clkb clkd s0 s1 s2 s3 s4 s5 s6 s7 coutl cout srl3 sr7 c4l c8 CLA8_BASE
+.endif
+
+* output loads (inverter 20L/10L) on S0..S7, Cout_lower, Cout
+XL0 s0 LOADINV
+XL1 s1 LOADINV
+XL2 s2 LOADINV
+XL3 s3 LOADINV
+XL4 s4 LOADINV
+XL5 s5 LOADINV
+XL6 s6 LOADINV
+XL7 s7 LOADINV
+XLL coutl LOADINV
+XLC cout  LOADINV
+
+.tran 10p {9.5*T}
+
+* ---------------- what the control block measures ---------------------------
+* All measurements are 'meas' commands inside .control (their results are vectors that
+* can be compared; .meas results are not, and they would also fire - and fail - on every
+* DFF-characterisation run). Rising edge n (rise=n) is at (n-0.5)*T. Vector k is
+* captured by the input flops (A, B, Cin0) at rise=k+1 and by the output flops at rise=k+2.
+*
+* Worst case (Part II Q4a): vector k=2, A=0xFF B=0x00, Cin0 0->1.
+* Cin0 is REGISTERED, so cinq rises right after rise=3 (2.5T) - in the PRECHARGE phase.
+*   S0 = P0 xor C0 is static         -> tpd_S0 = cinq 50 %    -> sr0 50 %
+*   domino carries and S1..S7, C8    -> can only switch once evaluation starts:
+*                                       tpd = CLK_DYN rising 50 % -> output 50 %
+*   tCLKfall->S = main CLK falling 50 % -> output 50 % (adds the CLK_DYN generator delay;
+*                 this has to fit into the CLK-low half period)
+* MODE_VAL=0 : S7 / C8 is the critical path ; BASELINE=1 : same stimulus, baseline tpd.
+*   Delay penalty % = (tpd_SIMD - tpd_base)/tpd_base*100
+* MODE_VAL=1 : S7 / C8 do not toggle (upper slice is cut) -> S3 / C4L are the worst.
+*
+* In-situ clock-to-Q:
+*  input flops : A0/A4 rise (k=1) at rise=2 ; A4 falls (k=3) at rise=4 ; A0 falls (k=4) at rise=5
+*  Cin0 flop   : rises (k=2) at rise=3 ; falls (k=3) at rise=4
+*  sum flops   : k=1 S=FF -> S0..S7 rise at rise=3 ; k=2 S=00 -> S0..S7 fall at rise=4 (MODE=0)
+*  carry flops : k=2 Cout=1, CoutL=1 -> rise at rise=4 ; k=3 Cout=0 -> falls at rise=5 (MODE=0)
+*                k=5 CoutL=0 -> falls at rise=7
+* In MODE=1 some of these edges do not happen; a measurement that fails keeps its 1 s
+* sentinel and is dropped from the worst case (limit T/2).
+*
+* Average power over 7 steady cycles (1.5T .. 8.5T), EDP = Pavg * tpd^2
+*   Power penalty % = (Pavg_SIMD,mode0 - Pavg_base)/Pavg_base*100
+
+.control
+set hcopypscolor = 1
+set color0=white
+set color1=black
+set noaskquit
+
+
+* A.  8-BIT ADDER RUN  (CLA_EN=1, DFF_EN=0 )
+run
+meas tran tper trig v(clk) val=0.9 rise=1 targ v(clk) val=0.9 rise=2
+let lim = tper / 2
+let t15 = 1.5*tper
+let t25 = 2.5*tper
+let t275 = 2.75*tper
+let t35 = 3.5*tper
+let t45 = 4.5*tper
+let t65 = 6.5*tper
+let t85 = 8.5*tper
+let xw1 = 2.25*tper
+let xw2 = 3.75*tper
+set curplottitle="Shanmukh-2025112013-Q3-PartII-clock-and-mode"
+plot v(clk) v(clkd)+2 v(mode)+4 v(cin)+6 v(xdut.cinq)+8
+set curplottitle="Shanmukh-2025112013-Q3-PartII-sum-outputs"
+plot v(s0) v(s1)+2 v(s2)+4 v(s3)+6 v(s4)+8 v(s5)+10 v(s6)+12 v(s7)+14
+set curplottitle="Shanmukh-2025112013-Q3-PartII-carries"
+plot v(coutl) v(cout)+2 v(c4l)+4 v(c8)+6
+set curplottitle="Shanmukh-2025112013-Q4-PartII-worst-case-delay"
+plot v(clk) v(xdut.cinq)+2 v(clkd)+4 v(srl3)+6 v(sr7)+8 v(c8)+10 xlimit $&xw1 $&xw2
+
+* ---------------- functional check: word = S[7:0] + 256*Cout ------------------
+* expected words (k=0..7). BASELINE=1 always gives the 8-bit results -> run it with MODE_VAL=0.
+compose exp0 values 0 255 256 16 256 255 511 0
+compose exp1 values 0 255 240 0 240 255 495 0
+meas tran mv find v(mode) at=1n
+let m1 = mv gt 0.9
+let wv = (v(s0)+2*v(s1)+4*v(s2)+8*v(s3)+16*v(s4)+32*v(s5)+64*v(s6)+128*v(s7)+256*v(cout))/1.8
+let nbad = 0
+echo
+echo "------------- functional check (MODE pin = $&m1) -------------"
+foreach kk 0 1 2 3 4 5 6 7
+  let tk = ($kk + 2)*tper
+  meas tran wk find wv at=$&tk
+  if m1
+    let ex = exp1[$kk]
+  else
+    let ex = exp0[$kk]
+  end
+  if abs(wk - ex) gt 0.5
+    let nbad = nbad + 1
+    echo "vector k=$kk : word = $&wk   expected $&ex   FAIL"
+  else
+    echo "vector k=$kk : word = $&wk   expected $&ex   ok"
+  end
+end
+let ckl = 4*tper
+meas tran coutl_k2 find v(coutl) at=$&ckl
+set snbad = $&nbad
+set smode = $&m1
+
+* ---------------- worst-case combinational delay, vector k=2 -----------------
+* (sentinel 1 s : if an output does not toggle, the meas fails and the value stays 1 s)
+let wc_s0  = 1
+let wc_s3  = 1
+let wc_c4l = 1
+let wc_s7  = 1
+let wc_c8  = 1
+let fs_s3  = 1
+let fs_c4l = 1
+let fs_s7  = 1
+let fs_c8  = 1
+meas tran wc_s0  trig v(xdut.cinq) val=0.9 rise=1 td=$&t25  targ v(xdut.sr0) val=0.9 fall=1 td=$&t25
+meas tran wc_s3  trig v(clkd) val=0.9 rise=1 td=$&t275 targ v(srl3) val=0.9 fall=1 td=$&t275
+meas tran wc_c4l trig v(clkd) val=0.9 rise=1 td=$&t275 targ v(c4l)  val=0.9 rise=1 td=$&t275
+meas tran wc_s7  trig v(clkd) val=0.9 rise=1 td=$&t275 targ v(sr7)  val=0.9 fall=1 td=$&t275
+meas tran wc_c8  trig v(clkd) val=0.9 rise=1 td=$&t275 targ v(c8)   val=0.9 rise=1 td=$&t275
+meas tran fs_s3  trig v(clk)  val=0.9 fall=1 td=$&t275 targ v(srl3) val=0.9 fall=1 td=$&t275
+meas tran fs_c4l trig v(clk)  val=0.9 fall=1 td=$&t275 targ v(c4l)  val=0.9 rise=1 td=$&t275
+meas tran fs_s7  trig v(clk)  val=0.9 fall=1 td=$&t275 targ v(sr7)  val=0.9 fall=1 td=$&t275
+meas tran fs_c8  trig v(clk)  val=0.9 fall=1 td=$&t275 targ v(c8)   val=0.9 rise=1 td=$&t275
+let tpd_w = 0
+set at_tpd = none
+foreach mm wc_s0 wc_s3 wc_c4l wc_s7 wc_c8
+  if ($mm < lim) & ($mm > tpd_w)
+    let tpd_w = $mm
+    set at_tpd = $mm
+  end
+end
+let tfs_w = 0
+set at_tfs = none
+foreach mm fs_s3 fs_c4l fs_s7 fs_c8
+  if ($mm < lim) & ($mm > tfs_w)
+    let tfs_w = $mm
+    set at_tfs = $mm
+  end
+end
+
+* ---------------- in-situ clock-to-Q of every flop type ----------------------
+let cq_alo_lh = 1
+let cq_alo_hl = 1
+let cq_ahi_lh = 1
+let cq_ahi_hl = 1
+let cq_cin_lh = 1
+let cq_cin_hl = 1
+let cq_s0_lh = 1
+let cq_s1_lh = 1
+let cq_s2_lh = 1
+let cq_s3_lh = 1
+let cq_s4_lh = 1
+let cq_s5_lh = 1
+let cq_s6_lh = 1
+let cq_s7_lh = 1
+let cq_s0_hl = 1
+let cq_s1_hl = 1
+let cq_s2_hl = 1
+let cq_s3_hl = 1
+let cq_s4_hl = 1
+let cq_s5_hl = 1
+let cq_s6_hl = 1
+let cq_s7_hl = 1
+let cq_coutl_lh = 1
+let cq_coutl_hl = 1
+let cq_cout_lh = 1
+let cq_cout_hl = 1
+meas tran cq_alo_lh   trig v(clk) val=0.9 rise=2 targ v(xdut.xlo.aq0) val=0.9 rise=1 td=$&t15
+meas tran cq_alo_hl   trig v(clk) val=0.9 rise=5 targ v(xdut.xlo.aq0) val=0.9 fall=1 td=$&t45
+meas tran cq_ahi_lh   trig v(clk) val=0.9 rise=2 targ v(xdut.xhi.aq0) val=0.9 rise=1 td=$&t15
+meas tran cq_ahi_hl   trig v(clk) val=0.9 rise=4 targ v(xdut.xhi.aq0) val=0.9 fall=1 td=$&t35
+meas tran cq_cin_lh   trig v(clk) val=0.9 rise=3 targ v(xdut.cinq) val=0.9 rise=1 td=$&t25
+meas tran cq_cin_hl   trig v(clk) val=0.9 rise=4 targ v(xdut.cinq) val=0.9 fall=1 td=$&t35
+meas tran cq_s0_lh    trig v(clk) val=0.9 rise=3 targ v(s0) val=0.9 rise=1 td=$&t25
+meas tran cq_s1_lh    trig v(clk) val=0.9 rise=3 targ v(s1) val=0.9 rise=1 td=$&t25
+meas tran cq_s2_lh    trig v(clk) val=0.9 rise=3 targ v(s2) val=0.9 rise=1 td=$&t25
+meas tran cq_s3_lh    trig v(clk) val=0.9 rise=3 targ v(s3) val=0.9 rise=1 td=$&t25
+meas tran cq_s4_lh    trig v(clk) val=0.9 rise=3 targ v(s4) val=0.9 rise=1 td=$&t25
+meas tran cq_s5_lh    trig v(clk) val=0.9 rise=3 targ v(s5) val=0.9 rise=1 td=$&t25
+meas tran cq_s6_lh    trig v(clk) val=0.9 rise=3 targ v(s6) val=0.9 rise=1 td=$&t25
+meas tran cq_s7_lh    trig v(clk) val=0.9 rise=3 targ v(s7) val=0.9 rise=1 td=$&t25
+meas tran cq_s0_hl    trig v(clk) val=0.9 rise=4 targ v(s0) val=0.9 fall=1 td=$&t35
+meas tran cq_s1_hl    trig v(clk) val=0.9 rise=4 targ v(s1) val=0.9 fall=1 td=$&t35
+meas tran cq_s2_hl    trig v(clk) val=0.9 rise=4 targ v(s2) val=0.9 fall=1 td=$&t35
+meas tran cq_s3_hl    trig v(clk) val=0.9 rise=4 targ v(s3) val=0.9 fall=1 td=$&t35
+meas tran cq_s4_hl    trig v(clk) val=0.9 rise=4 targ v(s4) val=0.9 fall=1 td=$&t35
+meas tran cq_s5_hl    trig v(clk) val=0.9 rise=4 targ v(s5) val=0.9 fall=1 td=$&t35
+meas tran cq_s6_hl    trig v(clk) val=0.9 rise=4 targ v(s6) val=0.9 fall=1 td=$&t35
+meas tran cq_s7_hl    trig v(clk) val=0.9 rise=4 targ v(s7) val=0.9 fall=1 td=$&t35
+meas tran cq_coutl_lh trig v(clk) val=0.9 rise=4 targ v(coutl) val=0.9 rise=1 td=$&t35
+meas tran cq_coutl_hl trig v(clk) val=0.9 rise=7 targ v(coutl) val=0.9 fall=1 td=$&t65
+meas tran cq_cout_lh  trig v(clk) val=0.9 rise=4 targ v(cout)  val=0.9 rise=1 td=$&t35
+meas tran cq_cout_hl  trig v(clk) val=0.9 rise=5 targ v(cout)  val=0.9 fall=1 td=$&t45
+let tcq_lh_w = 0
+let tcq_hl_w = 0
+set at_lh = none
+set at_hl = none
+foreach mm cq_alo_lh cq_ahi_lh cq_cin_lh cq_s0_lh cq_s1_lh cq_s2_lh cq_s3_lh cq_s4_lh cq_s5_lh cq_s6_lh cq_s7_lh cq_coutl_lh cq_cout_lh
+  if ($mm < lim) & ($mm > tcq_lh_w)
+    let tcq_lh_w = $mm
+    set at_lh = $mm
+  end
+end
+foreach mm cq_alo_hl cq_ahi_hl cq_cin_hl cq_s0_hl cq_s1_hl cq_s2_hl cq_s3_hl cq_s4_hl cq_s5_hl cq_s6_hl cq_s7_hl cq_coutl_hl cq_cout_hl
+  if ($mm < lim) & ($mm > tcq_hl_w)
+    let tcq_hl_w = $mm
+    set at_hl = $mm
+  end
+end
+let tcq_w = tcq_lh_w
+set at_w = $at_lh
+if tcq_hl_w > tcq_w
+  let tcq_w = tcq_hl_w
+  set at_w = $at_hl
+end
+
+* ---------------- average power (7 steady cycles) and EDP ---------------------
+meas tran iavg_c avg i(VDD) from=$&t15 to=$&t85
+let pavg = -iavg_c*1.8
+let edp = pavg * tpd_w * tpd_w
+* keep everything as strings: the DFF runs below replace the adder's plot
+set s_tper   = $&tper
+set s_tcqlh  = $&tcq_lh_w
+set s_tcqhl  = $&tcq_hl_w
+set s_tcqw   = $&tcq_w
+set s_tpdw   = $&tpd_w
+set s_tfsw   = $&tfs_w
+set s_pavg   = $&pavg
+set s_edp    = $&edp
+
+*************************************************************************
+* B.  STAND-ALONE DFF : clock-to-Q, setup, hold   (CLA_EN=0, DFF_EN=1)
+*     same definitions as proj_dff_char_ngspice.cir (10 % tcq push-out)
+*************************************************************************
+alterparam CLA_EN=0
+alterparam DFF_EN=1
+alterparam TD=1n
+alterparam TH=20n
+alterparam V0=0
+alterparam V1=1.8
+reset
+tran 1p 10n 0 1p
+meas tran dcq_lh trig v(clkt) val=0.9 rise=1 td=4n targ v(qt) val=0.9 rise=1 td=4n
+set s_dlh = $&dcq_lh
+alterparam V0=1.8
+alterparam V1=0
+reset
+tran 1p 10n 0 1p
+meas tran dcq_hl trig v(clkt) val=0.9 rise=1 td=4n targ v(qt) val=0.9 fall=1 td=4n
+set s_dhl = $&dcq_hl
+* case 1 : setup, D rising ; case 2 : setup, D falling   (sweep TD, TH = 20n)
+* case 3 : hold, old D=0 (D rises TH after the edge) ; case 4 : hold, old D=1   (TD = 1n)
+setplot const
+let alpha = 0.10
+let dres = vector(4)
+let k = 0
+foreach case 1 2 3 4
+  setplot const
+  if ($case eq 1) or ($case eq 4)
+    let v1c  = 1.8
+    let tnom = $s_dlh
+    alterparam V0=0
+    alterparam V1=1.8
+  else
+    let v1c  = 0
+    let tnom = $s_dhl
+    alterparam V0=1.8
+    alterparam V1=0
+  end
+  let lo = -300e-12
+  let hi = 500e-12
+  let n  = 0
+  while n lt 10
+    setplot const
+    let xv = (lo + hi)/2
+    if $case lt 3
+      alterparam TD = $&xv
+      alterparam TH = 20n
+    else
+      alterparam TD = 1n
+      alterparam TH = $&xv
+    end
+    reset
+    tran 1p 10n 0 1p
+    let tq = 1
+    meas tran tq   trig v(clkt) val=0.9 rise=1 td=4n targ v(qt) val=0.9 cross=1 td=4n
+    meas tran qfin find v(qt) at=8n
+    set s_tq   = $&tq
+    set s_qfin = $&qfin
+    setplot const
+    let pass = abs($s_qfin - v1c) lt 0.18
+    if $s_tq gt (1 + alpha)*tnom
+      let pass = 0
+    end
+    if pass
+      let hi = xv
+    else
+      let lo = xv
+    end
+    let n = n + 1
+    destroy all
+  end
+  setplot const
+  let dres[k] = hi
+  let k = k + 1
+end
+* restore the adder stimulus (in case more commands are added after this block)
+alterparam CLA_EN=1
+alterparam DFF_EN=0
+
+*************************************************************************
+* C.  SUMMARY
+*************************************************************************
+setplot const
+let ps = 1e12
+let dlh = $s_dlh
+let dhl = $s_dhl
+let dcqw = dlh
+if dhl gt dcqw
+  let dcqw = dhl
+end
+let tsu_r = dres[0]
+let tsu_f = dres[1]
+let th_0  = dres[2]
+let th_1  = dres[3]
+let tsu_w = tsu_r
+if tsu_f gt tsu_w
+  let tsu_w = tsu_f
+end
+let th_w = th_0
+if th_1 gt th_w
+  let th_w = th_1
+end
+let tcqw  = $s_tcqw
+let tpdw  = $s_tpdw
+let tfsw  = $s_tfsw
+let tclk_reg = tcqw + tpdw + tsu_w
+let f_reg    = 1e-9 / tclk_reg
+let tclk_q10 = tpdw + tsu_w + th_w
+let f_q10    = 1e-9 / tclk_q10
+let tclk_dom = (tfsw + tsu_w) / 0.7
+let f_dom    = 1e-9 / tclk_dom
+let tclk_fin = tclk_reg
+if tclk_q10 gt tclk_fin
+  let tclk_fin = tclk_q10
+end
+if tclk_dom gt tclk_fin
+  let tclk_fin = tclk_dom
+end
+let p_fin = tclk_fin*ps
+let g_fin = 1e-9 / tclk_fin
+let p_dlh = dlh*ps
+let p_dhl = dhl*ps
+let p_dcq = dcqw*ps
+let p_sur = tsu_r*ps
+let p_suf = tsu_f*ps
+let p_th0 = th_0*ps
+let p_th1 = th_1*ps
+let p_tcqlh = $s_tcqlh*ps
+let p_tcqhl = $s_tcqhl*ps
+let p_tcqw  = tcqw*ps
+let p_tpd   = tpdw*ps
+let p_tfs   = tfsw*ps
+let p_reg   = tclk_reg*ps
+let p_q10   = tclk_q10*ps
+let p_dom   = tclk_dom*ps
+let p_tper  = $s_tper*ps
+echo
+echo "====== TIMING SUMMARY (8-bit SIMD CLA, TSPC DFFs, MODE pin = $smode) - all in ps ======"
+echo "functional check : $snbad wrong vectors out of 8   (T = $&p_tper ps)"
+echo "--- stand-alone DFF (same 11-T TSPC flop, 10 % tcq push-out definitions) ---"
+echo "DFF clock-to-Q   : rise $&p_dlh ps , fall $&p_dhl ps , worst $&p_dcq ps"
+echo "DFF setup time   : D rise $&p_sur ps , D fall $&p_suf ps"
+echo "DFF hold time    : old D=0 $&p_th0 ps , old D=1 $&p_th1 ps"
+echo "--- in the adder ---"
+echo "worst in-situ tcq, Q rising  : $&p_tcqlh ps  ($at_lh)"
+echo "worst in-situ tcq, Q falling : $&p_tcqhl ps  ($at_hl)"
+echo "worst tpd (A=FF B=00 Cin0 0->1) : $&p_tpd ps  ($at_tpd)"
+echo "worst CLK-fall -> S/C            : $&p_tfs ps  ($at_tfs)"
+echo "average power (7 cycles)     : $s_pavg W"
+echo "EDP = Pavg * tpd^2           : $s_edp J*s"
+echo
+echo "------------------- WORST-CASE CLOCK TIMING (8-bit SIMD) -------------------"
+echo "WORST clock-to-Q (in-situ, every flop type): $&p_tcqw ps  ($at_w)"
+echo "WORST setup / hold (stand-alone DFF)     : $&p_sur / $&p_th0 ps (D rise) , $&p_suf / $&p_th1 ps (D fall)"
+echo "Tclk = tcq + tpd + tsetup                : $&p_reg ps  -> fmax = $&f_reg GHz"
+echo "Q10:  Tclk = tpd,max + tsetup + thold    : $&p_q10 ps  -> fmax = $&f_q10 GHz"
+echo "Domino (30 % duty): (tCLKfall->S + tsetup)/0.7 : $&p_dom ps  -> fmax = $&f_dom GHz"
+echo
+echo "*** FINAL  Tclk (worst of the three limits above) = $&p_fin ps  ->  fmax = $&g_fin GHz ***"
+echo "============================================================================"
+.endc
+
+.end

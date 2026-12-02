@@ -1,0 +1,35 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from and2.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt and2 vdd gnd a b y
+M1000 vdd b a_n2_9# vdd CMOSP w=1.08u l=0.18u
++  ad=2.2356p pd=8.46u as=1.3608p ps=4.68u
+M1001 a_n2_9# a vdd vdd CMOSP w=1.08u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1002 a_9_9# a a_n2_9# Gnd CMOSN w=0.72u l=0.18u
++  ad=0.9072p pd=3.96u as=0.5832p ps=3.06u
+M1003 y a_n2_9# gnd Gnd CMOSN w=0.54u l=0.18u
++  ad=0.4374p pd=2.7u as=0.8262p ps=3.96u
+M1004 gnd b a_9_9# Gnd CMOSN w=0.72u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1005 y a_n2_9# vdd vdd CMOSP w=1.08u l=0.18u
++  ad=0.8748p pd=3.78u as=0p ps=0u
+C0 a_n2_9# a 0.18fF
+C1 y vdd 0.06fF
+C2 a_n2_9# b 0.11fF
+C3 a_n2_9# vdd 0.12fF
+C4 vdd a 0.06fF
+C5 vdd b 0.06fF
+C6 a_n2_9# y 0.19fF
+C7 gnd y 0.03fF
+C8 a_n2_9# gnd 0.03fF
+C9 a_n2_9# Gnd 0.94fF
+C10 gnd Gnd 0.18fF
+C11 y Gnd 0.23fF
+C12 b Gnd 0.39fF
+C13 a Gnd 0.39fF
+C14 vdd Gnd 2.27fF
+.ends
+

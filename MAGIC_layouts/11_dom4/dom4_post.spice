@@ -1,0 +1,92 @@
+* post-layout netlist (models renamed for TSMC_180nm.txt: nfet->CMOSN, pfet->CMOSP)
+* NGSPICE file created from dom4.ext - technology: scmos
+
+.global Vdd Gnd 
+
+.subckt dom4 vdd gnd clkd c g3 p3 g2 p2 g1 p1 g0 p0 c0
+M1000 c a_n2_9# vdd vdd CMOSP w=1.44u l=0.18u
++  ad=1.1664p pd=4.5u as=2.7459p ps=10.62u
+M1001 gnd clkd a_9_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=2.1708p pd=8.1u as=5.7834p ps=19.26u
+M1002 a_9_9# c0 a_217_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=1.5876p ps=5.04u
+M1003 a_57_9# p3 a_n2_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=1.5876p pd=5.04u as=4.1958p ps=14.22u
+M1004 a_201_9# p1 a_185_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=1.5876p pd=5.04u as=1.5876p ps=5.04u
+M1005 a_185_9# p2 a_169_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=1.5876p ps=5.04u
+M1006 a_137_9# p2 a_121_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=1.5876p pd=5.04u as=1.5876p ps=5.04u
+M1007 a_9_9# g1 a_73_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=1.5876p ps=5.04u
+M1008 a_9_9# clkd gnd Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1009 a_9_9# g3 a_n2_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1010 a_217_9# p0 a_201_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1011 a_n2_9# p3 a_25_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=1.5876p ps=5.04u
+M1012 a_73_9# p2 a_57_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1013 a_25_9# g2 a_9_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1014 a_169_9# p3 a_n2_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1015 a_n2_9# clkd vdd vdd CMOSP w=1.8u l=0.18u
++  ad=1.5795p pd=6.12u as=0p ps=0u
+M1016 a_121_9# p1 a_105_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=1.5876p ps=5.04u
+M1017 a_n2_9# p3 a_137_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1018 a_105_9# g0 a_9_9# Gnd CMOSN w=1.26u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1019 vdd c a_n2_9# vdd CMOSP w=0.27u l=0.18u
++  ad=0p pd=0u as=0p ps=0u
+M1020 gnd a_n2_9# c Gnd CMOSN w=0.72u l=0.18u
++  ad=0p pd=0u as=0.5832p ps=3.06u
+C0 a_9_9# c0 0.14fF
+C1 p3 a_n2_9# 0.68fF
+C2 g3 a_n2_9# 0.11fF
+C3 clkd a_n2_9# 1.08fF
+C4 p0 a_9_9# 0.01fF
+C5 p2 a_9_9# 0.02fF
+C6 p3 clkd 0.35fF
+C7 c gnd 0.03fF
+C8 a_n2_9# p2 0.10fF
+C9 g0 a_9_9# 0.11fF
+C10 c a_9_9# 0.41fF
+C11 vdd a_n2_9# 0.13fF
+C12 p3 p2 0.40fF
+C13 vdd clkd 0.06fF
+C14 p1 a_9_9# 0.01fF
+C15 c a_n2_9# 1.15fF
+C16 a_n2_9# p1 0.10fF
+C17 gnd a_9_9# 0.11fF
+C18 p3 p1 0.01fF
+C19 g1 a_9_9# 0.01fF
+C20 g2 a_9_9# 0.01fF
+C21 vdd c 0.12fF
+C22 gnd a_n2_9# 0.08fF
+C23 p2 p1 0.32fF
+C24 a_n2_9# a_9_9# 0.19fF
+C25 p3 a_9_9# 0.03fF
+C26 clkd a_9_9# 0.01fF
+C27 a_9_9# Gnd 0.80fF
+C28 a_n2_9# Gnd 0.21fF
+C29 gnd Gnd 0.27fF
+C30 c0 Gnd 0.22fF
+C31 p0 Gnd 0.53fF
+C32 g0 Gnd 0.32fF
+C33 g1 Gnd 0.38fF
+C34 p1 Gnd 1.80fF
+C35 p2 Gnd 2.84fF
+C36 g2 Gnd 0.43fF
+C37 g3 Gnd 0.48fF
+C38 p3 Gnd 0.52fF
+C39 c Gnd 0.61fF
+C40 clkd Gnd 0.89fF
+C41 vdd Gnd 13.03fF
+.ends
+
